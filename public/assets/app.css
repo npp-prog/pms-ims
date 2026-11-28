@@ -554,32 +554,49 @@ body.side-collapsed .side-nav { padding: .6rem .6rem 1rem; }
 @media (max-width: 900px) { .tab-bar { padding: .45rem .6rem 0; } }
 @media print { .tab-bar { display: none !important; } }
 
-/* ---------- Colour scheme (the user's decision): Blue steel the major colour, Teal and Aquamarine the accents.
-   Blue steel: buttons, the current section and tab, headings, links. Teal: the second accent (focus, progress,
-   OK states). Aquamarine: light highlights (selected rows, the fund chip, waiting counts). ---------- */
+/* ---------- Styles, font and colours as in the DMS (the user's decision): Inter throughout, near-black text on
+   white, the PMS-IMS palette for actions and accents (steel blue, teal, deep navy, sand). Values from the DMS's styles.css. ---------- */
 :root {
-  --ink: #23405c; --ink-2: #2a4a68; --text: #2a3f55;
-  --primary: #4682b4; --primary-2: #3a6e9a;
-  --green: #2f5f86; --green-2: #3a6e9a; --green-3: #4682b4; --green-line: #5b8fbd; --green-muted: #9dbbd6; --green-text: #dce8f3; --green-soft: #edf4fa;
-  --gold: #008080; --gold-2: #006d6d; --gold-ink: #005f5f; --gold-soft: #e3fbf3; --gold-soft-2: #9eeed3;
-  --sand: #c8f7e7; --ok: #008080; --ok-bg: #e3fbf3; --info: #2f5f86; --info-bg: #e8f1f9;
-  --ring: 0 0 0 3px rgba(70,130,180,.3);
-  --sb-active: #e4eef7;
+  --ink: #0c0a09; --ink-2: #1c1917; --text: #1c1917; --muted: #6b6b6b; --faint: #a3a3a3;
+  --line: #ececec; --line-2: #dcdcdc; --bg: #ffffff; --card: #ffffff; --hover: #f4f4f4; --sunken: #f5f5f5; --side-bg: #fcfcfc;
+  --green: #20364c; --green-2: #284e64; --green-3: #3e6a80; --green-line: #355f74; --green-muted: #8eb0be; --green-text: #d9e6eb; --green-soft: #eef4f6;
+  --gold: #558b8c; --gold-2: #457273; --gold-ink: #3a5f60; --gold-soft: #eef6f5; --gold-soft-2: #b9dbdb;
+  --primary: #3e6a80; --primary-2: #335869; --sand: #edd0a9; --clay: #cf8c6e;
+  --ok: #457273; --ok-bg: #eef6f5; --warn: #835500; --warn-bg: #fcf0d4; --bad: #b32525; --bad-bg: #fbe7e5; --info: #2a4f87; --info-bg: #e7eef8; --neutral-bg: #f1f5f9;
+  --radius: 14px; --radius-sm: 10px;
+  --shadow: 0 1px 2px rgba(15,23,42,.04), 0 2px 8px -2px rgba(15,23,42,.04);
+  --ring: 0 0 0 3px rgba(85,139,140,.32);
+  --display: "Inter", "Segoe UI", system-ui, sans-serif;
+  --top: 68px; --sb-active: #ededed;
 }
-.btn.primary { box-shadow: 0 1px 2px rgba(70,130,180,.3); }
-.fund-chip { color: var(--gold-ink); background: var(--sand); }
-.side-nav a.active { color: var(--primary-2); }
-.side-nav a.active .nav-ic { color: var(--primary); }
-.side .count, .side-nav a.active .count { background: var(--gold); }
-.tab-bar .tab.on { color: var(--primary-2); box-shadow: inset 0 2px 0 var(--primary); }
-.tabs button.active { color: var(--primary-2); box-shadow: inset 0 2px 0 var(--primary), 0 1px 0 #fff; }
-.tab-bar .tab-count { background: var(--gold); }
+h1, h2, h3, h4 { font-family: var(--display); font-weight: 600; color: var(--ink); letter-spacing: -.015em; line-height: 1.2; }
+h1 { font-size: 1.75rem; font-weight: 600; letter-spacing: -.025em; } h2 { font-size: 1.28rem; } h3 { font-size: 1.04rem; font-weight: 650; } h4 { font-size: .95rem; font-weight: 650; }
+a { color: var(--green-3); }
+.page-head { margin-bottom: 1.4rem; padding-bottom: 1.1rem; border-bottom: 1px solid var(--line); }
+.page-head .btn { min-height: 32px; padding: .28rem .7rem; font-size: .83rem; border-radius: 8px; }
+.btn { border-radius: 10px; font-weight: 600; font-size: .89rem; }
+.btn.primary { box-shadow: 0 1px 2px rgba(32,54,76,.25), inset 0 1px 0 rgba(255,255,255,.08); }
+.card { border-radius: var(--radius); box-shadow: var(--shadow); }
+input[type=text], input[type=email], input[type=password], input[type=number], input[type=date], input[type=month], input[type=tel], input[type=search], input[type=url], input:not([type]), select, textarea {
+  border-radius: 10px; border-color: var(--line-2); min-height: 42px; }
+input:focus, select:focus, textarea:focus { border-color: var(--gold-2); box-shadow: var(--ring); }
+.main th { font-size: .72rem; text-transform: uppercase; letter-spacing: .07em; font-weight: 700; color: var(--muted); border-bottom-color: var(--line-2); }
+.main .table-wrap thead th { background: #fafafa; }
+.main tbody tr:hover td { background: #f8fafc; }
+.badge { border-radius: 999px; padding: .2rem .62rem; font-weight: 650; letter-spacing: .01em; }
+.topbar { background: rgba(255,255,255,.92); backdrop-filter: blur(8px); box-shadow: none; border-bottom: 1px solid var(--line); }
+.crumbs b { font-size: 1.07rem; font-weight: 500; color: var(--ink); }
+.side-nav a.active, .side-nav a.active .nav-ic { color: var(--ink); }
+.side .count, .side-nav a.active .count { background: var(--ink); }
+.tab-bar .tab-count { background: var(--primary); }
+.fund-chip { color: var(--green); background: var(--sand); }
+.topbar .me .avatar, .side .avatar { background: var(--primary); }
 
 /* Your name and Log out at the top right; the sidebar ends with the app's name, Privacy and How to use PIMS (as in the DMS). */
 .topbar .me { flex: none; max-width: 260px; gap: .6rem; padding: .3rem .8rem .3rem .3rem; border-radius: 12px; background: #f0f0f0; color: var(--ink); }
 .topbar a.me:hover { background: #e7eaee; color: var(--ink); }
 .topbar .me .who div { font-weight: 700; font-size: .9rem; } .topbar .me .role { color: var(--muted); font-size: .76rem; }
-.topbar .me .avatar { background: var(--gold); color: #fff; }
+.topbar .me .avatar { background: var(--primary); color: #fff; }
 .topbar #logout { margin-left: .1rem; }
 .side-foot { display: block; margin-top: auto; padding: 1.2rem 1.4rem 1rem; border-top: 0; color: var(--faint); font-size: .74rem; line-height: 1.6; }
 .side-foot a { color: inherit; text-decoration: none; } .side-foot a:hover { color: var(--ink); text-decoration: underline; }
@@ -589,7 +606,7 @@ body.side-collapsed .side-foot { display: none; }
 .guide-steps li b { margin-left: .5rem; color: var(--ink); } .guide-steps li p { margin: .3rem 0 0; color: var(--text); }
 
 /* ---------- Skeleton loading: grey blocks in the shape of the page, with a soft shimmer ---------- */
-.skel { display: block; height: 12px; border-radius: 6px; margin: .55rem 0; background: linear-gradient(90deg, #eceff3 0%, #f6f8fa 45%, #eceff3 90%); background-size: 200% 100%; animation: skel 1.3s ease-in-out infinite; }
+.skel { display: block; height: 12px; border-radius: 6px; margin: .55rem 0; background: linear-gradient(90deg, #efefef 0%, #f7f7f7 45%, #efefef 90%); background-size: 200% 100%; animation: skel 1.3s ease-in-out infinite; }
 @keyframes skel { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 @media (prefers-reduced-motion: reduce) { .skel { animation: none; } }
 .skel.w100 { width: 100%; } .skel.w95 { width: 95%; } .skel.w90 { width: 90%; } .skel.w80 { width: 80%; } .skel.w70 { width: 70%; } .skel.w60 { width: 60%; }

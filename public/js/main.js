@@ -51,6 +51,9 @@ const P = {
   audit: '<path d="M12 8v4l3 2"/><circle cx="12" cy="12" r="9"/>',
   profile: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'
 };
+const navLink = (href, icon, label, count, on) => `<a href="${href}" title="${esc(label)}" class="${on ? "active" : ""}"${on ? ` aria-current="page"` : ""}>${navIcon(icon)}<span class="lbl">${esc(label)}</span>${count ? `<span class="count" aria-label="${count} waiting">${count}</span>` : ""}</a>`;
+const lastPage = label => { try { return localStorage.getItem(`pim.sec.${label}`) || ""; } catch { return ""; } };
+const rememberPage = (label, k) => { try { localStorage.setItem(`pim.sec.${label}`, k); } catch { /* private window: not remembered */ } };
 const navIcon = k => `<svg class="nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[k] || P.home}</svg>`;
 let screen = "", current = null, dirty = false, renderTimer = null, activeRole = null, wantLogin = false;
 /** A scanned QR tag (#/assets/<id>) opens a public view of the item for someone not signed in. */
@@ -101,16 +104,16 @@ function navGroups() {
   const c = counts(), r = role();
   const g = [{ items: [["home", "Dashboard"]] }];
   if (r === "enduser") {
-    g.push({ label: "Acceptance & Inspection", items: [["airs/new", "New Delivery Report"], ["airs", "Office Delivery Reports", c.returned]] });
-    g.push({ label: "My Office", items: [["issuances", "PAR / ICS / RIS"], ["car", "CAR"], ["myproperty", "Office Property"], ["repairs", "History of Repair", c.repairsReturned]] });
+    g.push({ label: "Acceptance & Inspection", icon: "inspect", items: [["airs/new", "New Delivery Report"], ["airs", "Office Delivery Reports", c.returned]] });
+    g.push({ label: "My Office", icon: "myproperty", items: [["issuances", "PAR / ICS / RIS"], ["car", "CAR"], ["myproperty", "Office Property"], ["repairs", "History of Repair", c.repairsReturned]] });
   } else {
-    g.push({ label: "Acceptance & Inspection", items: [can("encodeAir") && ["airs/new", "New Delivery Report"], can("inspectAir") && ["inspect", "For Inspection", c.inspect], ["airs", "AIR"], ["car", "CAR"]] });
-    g.push({ label: "Issuance", items: [can("issue") && ["issue", "For Issuance", c.issue], ["issuances", "PAR / ICS / RIS"]] });
-    g.push({ label: "Property", items: [["registry/ppe", "PPE Registry"], ["registry/sx", "Semi-Expendable Registry"], ["registry/stock", "Inventory Registry"], ["movements", "Transfers, Returns & Disposals"], ["repairs", "History of Repair", c.repairs]] });
-    g.push({ label: "Construction in Progress", items: [["cip", "CIP Projects"], ["swa", "SWA"]] });
-    g.push({ label: "Accounting", items: [can("post") && ["posting", "For Posting", c.post], ["posted", "Posting Status"], ["depreciation", "Depreciation"], ["reconciliation", "TB Reconciliation"], ["reports", "Reports"]] });
+    g.push({ label: "Acceptance & Inspection", icon: "inspect", items: [can("encodeAir") && ["airs/new", "New Delivery Report"], can("inspectAir") && ["inspect", "For Inspection", c.inspect], ["airs", "AIR"], ["car", "CAR"]] });
+    g.push({ label: "Issuance", icon: "issue", items: [can("issue") && ["issue", "For Issuance", c.issue], ["issuances", "PAR / ICS / RIS"]] });
+    g.push({ label: "Property", icon: "myproperty", items: [["registry/ppe", "PPE Registry"], ["registry/sx", "Semi-Expendable Registry"], ["registry/stock", "Inventory Registry"], ["movements", "Transfers, Returns & Disposals"], ["repairs", "History of Repair", c.repairs]] });
+    g.push({ label: "Construction in Progress", icon: "cip", items: [["cip", "CIP Projects"], ["swa", "SWA"]] });
+    g.push({ label: "Accounting", icon: "posted", items: [can("post") && ["posting", "For Posting", c.post], ["posted", "Posting Status"], ["depreciation", "Depreciation"], ["reconciliation", "TB Reconciliation"], ["reports", "Reports"]] });
   }
-  if (isAdmin()) g.push({ label: "Administration", items: [["users", "Users & Roles", c.pending], ["import", "Data Import"], ["settings", "Settings"], ["audit", "Audit Trail"]] });
+  if (isAdmin()) g.push({ label: "Administration", icon: "settings", items: [["users", "Users & Roles", c.pending], ["import", "Data Import"], ["settings", "Settings"], ["audit", "Audit Trail"]] });
   g.push({ items: [["profile", "My Profile"]] });
   return g.map(x => ({ ...x, items: x.items.filter(Boolean) })).filter(x => x.items.length);
 }
@@ -185,6 +188,7 @@ function renderShell() {
           <div class="spacer"></div>
           <span class="fund-chip" id="fund-chip"></span>
         </header>
+        <div class="tab-bar no-print" id="tabbar" role="tablist" hidden></div>
         <main class="main" id="main" tabindex="-1"></main>
       </div>
     </div>`;
@@ -251,10 +255,22 @@ function updateChrome() {
   const me = $("#me"); if (me) me.innerHTML = `${avatar(acc, "sm")}<div class="who"><div>${esc(acc.displayName || acc.email || "")}</div><div class="role">${esc(ROLE_NAMES[acc.role] || "")}</div></div>`;
   const fs = $("#fund-sel"); if (fs && fs.value !== S.fund) fs.value = S.fund;
   const fc = $("#fund-chip"); if (fc) fc.textContent = (FUNDS.find(f => f.code === S.fund) || {}).name || S.fund;
+  // The menu (as in the DMS): the sidebar lists the main sections; a section's pages show as tabs above the page.
+  // A section click returns to its page last open (remembered on this browser).
   const active = NAV_OF[current?.name] || current?.name, groups = navGroups();
-  $("#nav").innerHTML = groups.map(g => `<div class="nav-group">${g.label ? `<div class="group">${esc(g.label)}</div>` : ""}${g.items.map(([k, l, c]) =>
-    `<a href="#/${k}" title="${esc(l)}" class="${active === k ? "active" : ""}"${active === k ? ` aria-current="page"` : ""}>${navIcon(k)}<span class="lbl">${esc(l)}</span>${c ? `<span class="count" aria-label="${c} waiting">${c}</span>` : ""}</a>`).join("")}</div>`).join("");
   const g = groups.find(x => x.items.some(([k]) => k === active)), item = g?.items.find(([k]) => k === active);
+  if (g?.label && item) rememberPage(g.label, active);
+  $("#nav").innerHTML = groups.map(x => {
+    if (!x.label) return x.items.map(([k, l, c]) => navLink(`#/${k}`, k, l, c, active === k)).join("");
+    const to = x.items.some(([k]) => k === lastPage(x.label)) ? lastPage(x.label) : x.items[0][0];
+    return navLink(`#/${to}`, x.icon || x.items[0][0], x.label, x.items.reduce((t, [, , c]) => t + (Number(c) || 0), 0), x === g);
+  }).join("");
+  const bar = $("#tabbar");
+  if (bar) {
+    bar.hidden = !g?.label;
+    bar.setAttribute("aria-label", g?.label || "");
+    bar.innerHTML = g?.label ? g.items.map(([k, l, c]) => `<a href="#/${k}" role="tab" aria-selected="${active === k}" class="tab${active === k ? " on" : ""}">${esc(l)}${c ? `<span class="tab-count">${c}</span>` : ""}</a>`).join("") : "";
+  }
   const crumbs = $("#crumbs");
-  if (crumbs) crumbs.innerHTML = `${g?.label ? `<span>${esc(g.label)}</span><span class="sep" aria-hidden="true">/</span>` : ""}<b>${esc(item?.[1] || "Dashboard")}</b>`;
+  if (crumbs) crumbs.innerHTML = `<b>${esc(item?.[1] || g?.label || "Dashboard")}</b>`;
 }

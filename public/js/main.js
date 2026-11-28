@@ -17,6 +17,7 @@ import * as Import from "./views/import.js";
 import * as Cip from "./views/cip.js";
 import * as Repairs from "./views/repairs.js";
 import * as Ccar from "./views/ccar.js";
+import * as Guide from "./views/guide.js";
 import { counts } from "./views/common.js";
 
 const ICON = { menu: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>`,
@@ -134,7 +135,7 @@ const ROUTES = {
   repairs: () => Repairs.list, repairNew: () => Repairs.form, repair: () => Repairs.detail, repairEdit: () => Repairs.form,
   reports: () => can("viewAll") && Reports.reports,
   users: () => isAdmin() && Admin.users, settings: () => isAdmin() && Admin.settingsPage, audit: () => isAdmin() && Admin.audit,
-  profile: () => Admin.profile
+  profile: () => Admin.profile, guide: () => Guide.guide
 };
 
 function parseHash() {
@@ -175,8 +176,7 @@ function renderShell() {
         <a class="side-brand" href="#/home"><img class="seal" src="assets/municipal-seal.png" alt=""><span class="brand"><b>PIMS</b><span>Property &amp; Inventory Management<br>Municipal Government of Candoni</span></span></a>
         <div class="fund"><label for="fund-sel">Fund</label><select id="fund-sel" class="fund-select" data-nodirty>${opts(FUNDS.map(f => [f.code, f.name]), S.fund)}</select></div>
         <nav id="nav" class="side-nav"></nav>
-        <div class="side-foot"><a class="me" id="me" href="#/profile" title="My Profile"></a>
-          <button class="icon-btn" id="logout" title="Log out" aria-label="Log out">${ICON.logout}</button></div>
+        <div class="side-foot">Property and Inventory Management System · <a href="https://dms.mgocandoni.com/privacy" target="_blank" rel="noopener">Privacy</a> · <a href="#/guide">How to use PIMS</a></div>
       </aside>
       <div class="scrim" id="scrim"></div>
       <div class="inset">
@@ -187,6 +187,8 @@ function renderShell() {
           <div class="crumbs" id="crumbs"></div>
           <div class="spacer"></div>
           <span class="fund-chip" id="fund-chip"></span>
+          <a class="me" id="me" href="#/profile" title="My Profile"></a>
+          <button class="icon-btn" id="logout" title="Log out" aria-label="Log out">${ICON.logout}</button>
         </header>
         <div class="tab-bar no-print" id="tabbar" role="tablist" hidden></div>
         <main class="main" id="main" tabindex="-1"></main>
@@ -272,5 +274,5 @@ function updateChrome() {
     bar.innerHTML = g?.label ? g.items.map(([k, l, c]) => `<a href="#/${k}" role="tab" aria-selected="${active === k}" class="tab${active === k ? " on" : ""}">${esc(l)}${c ? `<span class="tab-count">${c}</span>` : ""}</a>`).join("") : "";
   }
   const crumbs = $("#crumbs");
-  if (crumbs) crumbs.innerHTML = `<b>${esc(item?.[1] || g?.label || "Dashboard")}</b>`;
+  if (crumbs) crumbs.innerHTML = `<b>${esc(item?.[1] || g?.label || ({ guide: "How to use PIMS" })[current?.name] || "Dashboard")}</b>`;
 }

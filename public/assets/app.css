@@ -574,3 +574,16 @@ body.side-collapsed .side-nav { padding: .6rem .6rem 1rem; }
 .tab-bar .tab.on { color: var(--primary-2); box-shadow: inset 0 2px 0 var(--primary); }
 .tabs button.active { color: var(--primary-2); box-shadow: inset 0 2px 0 var(--primary), 0 1px 0 #fff; }
 .tab-bar .tab-count { background: var(--gold); }
+
+/* Your name and Log out at the top right; the sidebar ends with the app's name, Privacy and How to use PIMS (as in the DMS). */
+.topbar .me { flex: none; max-width: 260px; gap: .6rem; padding: .3rem .8rem .3rem .3rem; border-radius: 12px; background: #f0f0f0; color: var(--ink); }
+.topbar a.me:hover { background: #e7eaee; color: var(--ink); }
+.topbar .me .who div { font-weight: 700; font-size: .9rem; } .topbar .me .role { color: var(--muted); font-size: .76rem; }
+.topbar .me .avatar { background: var(--gold); color: #fff; }
+.topbar #logout { margin-left: .1rem; }
+.side-foot { display: block; margin-top: auto; padding: 1.2rem 1.4rem 1rem; border-top: 0; color: var(--faint); font-size: .74rem; line-height: 1.6; }
+.side-foot a { color: inherit; text-decoration: none; } .side-foot a:hover { color: var(--ink); text-decoration: underline; }
+body.side-collapsed .side-foot { display: none; }
+@media (max-width: 900px) { body.side-collapsed .side-foot { display: block; } .topbar .me .who { display: none; } .topbar .me { padding: .2rem; background: none; } }
+.guide-steps { margin: .4rem 0 0; padding-left: 1.3rem; display: grid; gap: .9rem; }
+.guide-steps li b { margin-left: .5rem; color: var(--ink); } .guide-steps li p { margin: .3rem 0 0; color: var(--text); }

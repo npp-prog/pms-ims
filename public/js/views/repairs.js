@@ -6,6 +6,7 @@ import { fundName, FUNDS } from "../core/catalog.js";
 import { REPAIR_STATUS, repairTotal, repairStage } from "../core/assets.js";
 import { saveRepair, deleteRepair, reviewRepair, inspectRepair, setPosting } from "../data.js";
 import { printForm, repairHistoryHtml, repairInspectionHtml, wmrHtml } from "../print.js";
+import { mountDms } from "../dms.js";
 
 const clean = () => window.dispatchEvent(new Event("app:clean"));
 const badge = s => `<span class="badge ${{ requested: "b-warn", preinspected: "b-info", repaired: "b-warn", submitted: "b-warn", inspected: "b-gold", posted: "b-info", returned: "b-bad", verified: "b-ok" }[s] || ""}">${esc(REPAIR_STATUS[s] || s)}</span>`;
@@ -192,7 +193,7 @@ export function detail(main, [id]) {
         <div class="table-wrap"><table><thead><tr><th class="right">Qty</th><th>Unit</th><th>Description</th><th class="right">Cost</th><th>Remarks</th></tr></thead>
         <tbody>${(r.parts || []).map(l => `<tr><td class="right">${qty(l.qty)}</td><td>${esc(l.unit)}</td><td>${esc(l.description)}</td><td class="right">${num(l.cost)}</td><td>${esc(l.remarks)}</td></tr>`).join("")}</tbody></table></div></div>` : ""}
       ${insp("Post-repair inspection", r.postInspection)}
-      ${r.wmr ? `<div class="card"><div class="card-head"><h3>Waste Materials Report</h3><button class="btn sm" id="pwmr">Print WMR</button></div>
+      ${r.wmr ? `<div class="card"><div class="card-head"><h3>Waste Materials Report</h3><div class="btn-row"><button class="btn sm" id="pwmr">Print WMR</button><button class="btn sm" id="dwmr">Send to DMS</button></div></div><div id="dwmr-status"></div>
         <ul class="small">${r.wmr.items.map(l => `<li>${qty(l.qty)} ${esc(l.unit)} — ${esc(l.description)}${l.amount ? ` · sold ${money(l.amount)} (OR ${esc(l.orNo)})` : ""}</li>`).join("")}</ul></div>` : ""}
     </div><div>
       <div class="card"><h3>Details</h3><dl class="kv">
@@ -207,7 +208,8 @@ export function detail(main, [id]) {
         <dt>Requested</dt><dd>${fmtDateTime(r.createdAt)} · ${esc(r.encodedBy?.name)}</dd>
         ${st === "verified" ? `<dt>Verified</dt><dd>${esc(r.verifiedBy?.name)} · ${fmtDateTime(r.reviewedAt)}</dd>` : ""}
       </dl>
-      <div class="btn-row" style="margin-top:1rem">${r.preInspection || r.postInspection ? `<button class="btn sm" id="pins">Print Inspection Report</button>` : ""}<button class="btn sm" id="pr">Print History of Repair</button>
+      <div id="dins-status"></div>
+      <div class="btn-row" style="margin-top:1rem">${r.preInspection || r.postInspection ? `<button class="btn sm" id="pins">Print Inspection Report</button><button class="btn sm" id="dins">Send to DMS</button>` : ""}<button class="btn sm" id="pr">Print History of Repair</button>
         ${can("post") && st === "posted" ? `<button class="btn sm" id="unpost">Unpost</button>` : ""}
         ${canEdit(r) ? `<a class="btn sm" href="#/repairs/${esc(r.id)}/edit">${st === "preinspected" ? "Record the job order" : st === "returned" ? "Correct and resend" : "Edit"}</a>` : ""}
         ${canEdit(r) && ["requested", "returned"].includes(st) ? `<button class="btn sm danger" id="del">Delete</button>` : ""}</div></div>
@@ -215,6 +217,16 @@ export function detail(main, [id]) {
   $("#pr", main).onclick = () => printForm(repairHistoryHtml(a, repairsOf(r.assetId)));
   $("#pins", main) && ($("#pins", main).onclick = () => printForm(repairInspectionHtml(r, a)));
   $("#pwmr", main) && ($("#pwmr", main).onclick = () => printForm(wmrHtml(r)));
+  // Send to DMS (js/dms.js): the printed Inspection Report and WMR go to DMS for the sender's office
+  const rTitle = [r.description, r.office].filter(Boolean).join(" — ") || "Repair";
+  mountDms($("#dins", main), $("#dins-status", main), {
+    sourceId: `repair-insp:${r.id}`, sourceNo: `Inspection Report${r.jobOrderNo ? ` JO ${r.jobOrderNo}` : ""}`, typeCode: "PRIR", typeName: "Pre-/Post-Repair Inspection Report",
+    title: rTitle, refNo: r.jobOrderNo || "", amount: repairTotal(r) || null, sourceUrl: `https://pms.mgocandoni.com/#/repairs/${r.id}`,
+  }, () => [repairInspectionHtml(r, a), "portrait"]);
+  mountDms($("#dwmr", main), $("#dwmr-status", main), {
+    sourceId: `repair-wmr:${r.id}`, sourceNo: `WMR${r.jobOrderNo ? ` JO ${r.jobOrderNo}` : ""}`, typeCode: "WMR", typeName: "Waste Materials Report",
+    title: rTitle, refNo: r.jobOrderNo || "", sourceUrl: `https://pms.mgocandoni.com/#/repairs/${r.id}`,
+  }, () => [wmrHtml(r), "portrait"]);
   $("#del", main) && ($("#del", main).onclick = async e => {
     if (!(await confirmBox({ title: "Delete this repair request?", confirmText: "Delete", danger: true }))) return;
     busy(e.target, async () => { await deleteRepair(r.id); location.hash = "#/repairs"; }, "Deleted.").catch(() => {});

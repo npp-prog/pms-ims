@@ -233,7 +233,8 @@ function savedRsmi(main, pane, x) {
     ${linesHtml(r, null)}${r.lines.length ? entryHtml(je, `To record the supplies and materials issued per RSMI No. ${esc(x.number)}.`) : ""}
     ${can("post") && x.status === "submitted" ? `<form class="grid g3" id="rpf" style="margin-top:1rem" data-nodirty><div><label class="req">Posting date</label><input type="date" name="date" value="${manilaToday()}"></div>
       <div><label class="req">JEV / reference no.</label><input name="ref"></div><div style="align-self:end"><button class="btn primary" type="submit">Post RSMI and its ${x.risIds.length} RIS</button></div></form>` : ""}
-    <div class="btn-row end" style="margin-top:1rem">${can("post") && x.status === "posted" ? `<button class="btn" id="rup">Unpost</button>` : ""}${can("issue") && x.status === "submitted" ? `<button class="btn danger" id="rcx">Cancel RSMI</button>` : ""}</div>`;
+    <div id="rdms-status"></div>
+    <div class="btn-row end" style="margin-top:1rem">${x.status !== "cancelled" ? `<button class="btn" id="rdms">Send to DMS</button>` : ""}${can("post") && x.status === "posted" ? `<button class="btn" id="rup">Unpost</button>` : ""}${can("issue") && x.status === "submitted" ? `<button class="btn danger" id="rcx">Cancel RSMI</button>` : ""}</div>`;
   const f = $("#rpf", pane);
   if (f) f.onsubmit = e => { e.preventDefault(); const v = Object.fromEntries(new FormData(f).entries()); busy(e.submitter, () => postRsmi(x.id, v), `RSMI ${x.number} posted with its RIS.`).catch(() => {}); };
   $("#rup", pane) && ($("#rup", pane).onclick = async e => { if (await confirmBox({ title: `Unpost RSMI ${x.number}?`, body: "Its RIS are unposted too.", confirmText: "Unpost", danger: true })) busy(e.target, () => postRsmi(x.id, null), "RSMI unposted.").catch(() => {}); });
@@ -242,6 +243,12 @@ function savedRsmi(main, pane, x) {
     if (v) busy(e.target, async () => { await cancelRsmi(x.id, v.reason); st.rsmiId = ""; draw(main); }, "RSMI cancelled.").catch(() => {});
   });
   $("#pr", main).onclick = () => printForm(rsmiHtml(r, S.fund, x.from, x.to, { month: x.month, serial: x.number, entry: je }), "portrait");
+  // Send to DMS (js/dms.js): the printed RSMI goes to DMS for the sender's office
+  mountDms($("#rdms", pane), $("#rdms-status", pane), {
+    sourceId: `rsmi:${x.id}`, sourceNo: `RSMI ${x.number}`, typeCode: "RSMI", typeName: "Report of Supplies and Materials Issued",
+    title: `${fundName(S.fund)} · ${x.month ? monthName(x.month) : `${fmtDate(x.from)} to ${fmtDate(x.to)}`}`, refNo: x.number, amount: r.total,
+    sourceUrl: "https://pms.mgocandoni.com/#/reports",
+  }, () => [rsmiHtml(r, S.fund, x.from, x.to, { month: x.month, serial: x.number, entry: je }), "portrait"]);
   $("#csv", main).onclick = () => csvOf(`RSMI-${S.fund}-${x.number}`, r);
 }
 

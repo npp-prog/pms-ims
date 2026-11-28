@@ -11,6 +11,7 @@ import { issueDocs, cancelDoc } from "../data.js";
 import { printForm, docHtml } from "../print.js";
 import { attachmentsCard, attachmentsOf } from "./attachments.js";
 import { canRenumber, renumberDialog } from "./common.js";
+import { mountDms } from "../dms.js";
 
 const clean = () => window.dispatchEvent(new Event("app:clean"));
 /** Drafts of a PAR / ICS / RIS being prepared, kept in this browser (per AIR and document type) until issued or discarded. */
@@ -215,7 +216,8 @@ export function detail(main, [id]) {
           ? `<dl class="kv"><dt>Status</dt><dd><span class="badge b-ok">Posted in the registry</span></dd><dt>Registry</dt><dd>${esc(t.registry)}</dd><dt>JEV / Ref.</dt><dd>${esc(d.posting.ref)}</dd><dt>Posting date</dt><dd>${fmtDate(d.posting.date)}</dd><dt>Posted by</dt><dd>${esc(d.posting.by?.name)}</dd>${d.posting.remarks ? `<dt>Remarks</dt><dd>${esc(d.posting.remarks)}</dd>` : ""}</dl>`
           : `<p class="muted">Not yet posted by Accounting to the ${esc(t.registry)}.</p>`}
         ${can("post") && d.status !== "cancelled" ? `<a class="btn sm" href="#/posting">Open posting</a>` : ""}</div>
-      <div class="btn-row"><button class="btn primary" id="print">Print ${esc(t.short)}</button>
+      <div id="dms-status"></div>
+      <div class="btn-row"><button class="btn primary" id="print">Print ${esc(t.short)}</button>${d.status !== "cancelled" ? `<button class="btn" id="dms">Send to DMS</button>` : ""}
         ${canRenumber(d) ? `<button class="btn" id="renum">Change number</button>` : ""}
         ${can("issue") && d.status !== "cancelled" && !d.posting?.posted ? `<button class="btn danger" id="cancel">Cancel ${esc(t.short)}</button>` : ""}</div>
       <div id="att" style="margin-top:1rem"></div>
@@ -223,6 +225,12 @@ export function detail(main, [id]) {
   attachmentsCard($("#att", main), { type: "issuance", id: d.id, office: d.recipient?.office || d.office || "", fund: d.fund, label: `${t.short} ${d.number}` },
     { defaultLabel: `Signed ${t.short}`, title: `Signed ${t.short} and other attachments` });
   $("#print", main).onclick = () => printForm(docHtml(d));
+  // Send to DMS (js/dms.js): the printed PAR / ICS / RIS goes to DMS for the sender's office
+  mountDms($("#dms", main), $("#dms-status", main), {
+    sourceId: `issuance:${d.id}`, sourceNo: `${t.short} ${d.number}`, typeCode: t.short, typeName: t.label,
+    title: [d.recipient?.name, d.recipient?.office].filter(Boolean).join(" — ") || `${t.short} ${d.number}`, refNo: d.number, amount: d.total,
+    sourceUrl: `https://pms.mgocandoni.com/#/issuances/${d.id}`,
+  }, () => [docHtml(d), "portrait"]);
   $("#renum", main) && ($("#renum", main).onclick = e => renumberDialog("doc", d, t.short, d.number, e.target));
   $("#cancel", main) && ($("#cancel", main).onclick = async e => {
     const v = await confirmBox({ title: `Cancel ${t.short} ${d.number}?`, body: `${d.airId ? "The quantities return to the AIR so they can be issued again." : d.origin === "pms" ? "Its item is cancelled too (it was never posted in the registry)." : "The items stay in the register, without this document."} The number stays used and the document is kept as Cancelled.`, fields: [{ name: "reason", label: "Reason", type: "textarea", required: true }], confirmText: `Cancel ${t.short}`, danger: true });

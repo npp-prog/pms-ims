@@ -6,6 +6,7 @@ import { depreciationFor, lastPosted, checkPostPeriod, addMonths, periodOf, peri
 import { stockCards, round2 } from "../core/logic.js";
 import { postDepreciation, unpostDepreciation, saveTrialBalance } from "../data.js";
 import { printForm, depreciationJevHtml, tableReportHtml } from "../print.js";
+import { mountDms } from "../dms.js";
 
 const st = { dep: null, rec: null };
 
@@ -26,7 +27,8 @@ export function depreciation(main) {
     <div class="card"><div class="table-tools" data-nodirty>
       <div><label>Period</label><input type="month" id="per" value="${period}"></div>
       <div class="grow small muted" style="align-self:center">${esc(fundName(S.fund))} · last posted: <b>${esc(last || "none yet")}</b>${last ? ` · next: <b>${esc(addMonths(last, 1))}</b>` : ""}</div>
-      <div class="btn-row" style="align-self:flex-end"><button class="btn" id="csv">CSV</button><button class="btn" id="jcsv">JEV CSV</button><button class="btn" id="jev">Print JEV</button></div></div>
+      <div class="btn-row" style="align-self:flex-end"><button class="btn" id="csv">CSV</button><button class="btn" id="jcsv">JEV CSV</button><button class="btn" id="jev">Print JEV</button>${posted ? `<button class="btn primary" id="dms">Send to DMS</button>` : ""}</div></div>
+      <div id="dms-status"></div>
       ${posted ? `<div class="notice ok">Posted · JEV ${esc(posted.jevNo)} · ${fmtDateTime(posted.postedAt)} by ${esc(posted.postedBy?.name)}</div>`
         : err ? `<div class="notice warn">${esc(err)}</div>` : gateMsg ? `<div class="notice warn">${gateMsg}</div>` : ""}
       ${posted?.override ? `<div class="notice warn">Posted without a tied-out Trial Balance — ${esc(posted.override.reason)} (${esc(posted.override.by?.name)})</div>` : ""}
@@ -44,6 +46,12 @@ export function depreciation(main) {
       <tbody>${[...runs].sort((a, b) => b.period.localeCompare(a.period)).map(r => `<tr><td>${esc(r.period)}</td><td>${esc(r.jevNo)}</td><td class="right">${r.count || 0}</td><td class="right">${money(r.total)}</td><td class="small">${fmtDateTime(r.postedAt)} · ${esc(r.postedBy?.name)}</td></tr>`).join("") || `<tr><td colspan="5" class="empty">No depreciation posted in this fund yet.</td></tr>`}</tbody></table></div></div>`;
   $("#per", main).onchange = e => { st.dep = e.target.value; depreciation(main); };
   $("#jev", main).onclick = () => printForm(depreciationJevHtml(S.fund, period, preview, posted?.jevNo));
+  // Send to DMS (js/dms.js): the JEV of a posted period goes to DMS for the sender's office
+  posted && mountDms($("#dms", main), $("#dms-status", main), {
+    sourceId: `depr-jev:${S.fund}:${period}`, sourceNo: `JEV ${posted.jevNo || period}`, typeCode: "JEV", typeName: "Journal Entry Voucher",
+    title: `Depreciation ${period} — ${fundName(S.fund)}`, refNo: posted.jevNo || "", amount: preview.total,
+    sourceUrl: "https://pms.mgocandoni.com/#/depreciation",
+  }, () => [depreciationJevHtml(S.fund, period, preview, posted?.jevNo), "portrait"]);
   $("#csv", main).onclick = () => downloadCSV(`Depreciation-${S.fund}-${period}`, ["Property No.", "Description", "Account", "Depreciation Expense", "Accumulated Depreciation", "Amount"],
     preview.rows.map(r => { const b = preview.byAccount.find(x => x.code === r.accountCode) || {}; return [r.propertyNo, r.description, r.accountCode, b.expCode, b.adCode, r.amount]; }));
   $("#jcsv", main).onclick = () => downloadCSV(`JEV-Depreciation-${S.fund}-${period}`, ["JEV No.", "Date", "Fund", "UACS Code", "Account", "Debit", "Credit", "Particulars"],

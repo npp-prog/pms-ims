@@ -12,6 +12,7 @@ import { specialGroup, SPECIAL_FIELDS, COMPONENTS, ACQUISITION_TYPES, acquisitio
 import { canRenumber, renumberDialog } from "./common.js";
 import { repairsOf, printHistory } from "./repairs.js";
 import { attachmentsCard, attachmentsOf } from "./attachments.js";
+import { mountDms } from "../dms.js";
 
 const clean = () => window.dispatchEvent(new Event("app:clean"));
 const today = () => manilaToday();
@@ -307,8 +308,9 @@ export function movement(main, [id]) {
   const x = S.d.movements.find(m => m.id === id);
   if (!x) { main.innerHTML = `<div class="notice warn">Document not found.</div>`; return; }
   main.innerHTML = `<div class="page-head"><div><h1>${esc(DOC_NAMES[x.docType])} ${esc(x.number)}</h1><p>${fmtDate(x.date)} · ${esc(fundName(x.fund))}</p></div>
-      <div class="btn-row"><button class="btn primary" id="print">Print</button>${can("issue") && x.status !== "cancelled" ? `<button class="btn" id="ed">Edit printed details</button>` : ""}${canRenumber(x) ? `<button class="btn" id="renum">Change ${esc(DOC_NAMES[x.docType])} No.</button>` : ""}${can("issue") && x.needsPosting && x.status !== "cancelled" && !x.posting?.posted ? `<button class="btn danger" id="cancel">Cancel</button>` : ""}</div></div>
+      <div class="btn-row"><button class="btn primary" id="print">Print</button>${x.status !== "cancelled" ? `<button class="btn" id="dms">Send to DMS</button>` : ""}${can("issue") && x.status !== "cancelled" ? `<button class="btn" id="ed">Edit printed details</button>` : ""}${canRenumber(x) ? `<button class="btn" id="renum">Change ${esc(DOC_NAMES[x.docType])} No.</button>` : ""}${can("issue") && x.needsPosting && x.status !== "cancelled" && !x.posting?.posted ? `<button class="btn danger" id="cancel">Cancel</button>` : ""}</div></div>
     ${x.status === "cancelled" ? `<div class="notice bad">Cancelled — ${esc(x.cancel?.reason)}</div>` : ""}
+    <div id="dms-status"></div>
     <div class="card"><dl class="kv"><dt>From</dt><dd>${esc(x.from?.name || "—")} ${esc(x.from?.office ? "· " + x.from.office : "")}</dd>
       ${x.to ? `<dt>To</dt><dd>${esc(x.to.name)} ${esc(x.to.office ? "· " + x.to.office : "")}</dd>` : ""}
       ${x.transferType ? `<dt>Transfer type</dt><dd>${esc(x.transferType)}${x.typeOther ? ` — ${esc(x.typeOther)}` : ""}</dd>` : ""}
@@ -321,6 +323,13 @@ export function movement(main, [id]) {
   attachmentsCard($("#att", main), { type: "movement", id: x.id, office: x.to?.office || x.from?.office || "", fund: x.fund, label: `${DOC_NAMES[x.docType]} ${x.number}` },
     { defaultLabel: { ptr: "Signed PTR / ITR", itr: "Signed PTR / ITR", prs: "Signed PRS / RRSP", rrsp: "Signed PRS / RRSP", dsp: "Disposal / IIRUP document" }[x.docType], title: `Signed ${DOC_NAMES[x.docType]} and other attachments` });
   $("#print", main).onclick = () => printForm(movementHtml(x), x.docType === "dsp" ? "landscape" : "portrait");
+  // Send to DMS (js/dms.js): the printed PTR / ITR / PRS / RRSP / disposal document goes to DMS for the sender's office
+  mountDms($("#dms", main), $("#dms-status", main), {
+    sourceId: `movement:${x.id}`, sourceNo: `${DOC_NAMES[x.docType]} ${x.number}`, typeCode: x.docType === "dsp" ? "IIRUP" : DOC_NAMES[x.docType],
+    typeName: { ptr: "Property Transfer Report", itr: "Inventory Transfer Report", prs: "Property Return Slip", rrsp: "Receipt of Returned Semi-Expendable Property", dsp: "Disposal of Property" }[x.docType] || DOC_NAMES[x.docType],
+    title: [x.from?.name, x.to?.name || x.mode].filter(Boolean).join(" → ") || `${DOC_NAMES[x.docType]} ${x.number}`, refNo: x.number, amount: x.total,
+    sourceUrl: `https://pms.mgocandoni.com/#/movements/${x.id}`,
+  }, () => [movementHtml(x), x.docType === "dsp" ? "landscape" : "portrait"]);
   $("#ed", main) && ($("#ed", main).onclick = () => {
     const m = openModal(`<h2>Edit printed details</h2><p class="muted small">Signatories, reason and reference as they print on the ${esc(DOC_NAMES[x.docType])}. The items and their custody don't change.</p>
       <form class="grid g2" id="ef">

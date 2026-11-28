@@ -13,10 +13,11 @@ Report (AIR)** and ends as documents that Accounting has posted in the registry.
   "Needs your attention" list on the dashboard, compact tables, and the Inter typeface. On phones the sidebar opens
   from the menu button.
 - **Sign-in:** Google, or email and password.
-- **Send to DMS:** an AIR (more forms to follow) has **Send to DMS** beside Print: the printed form, as a PDF made in
+- **Send to DMS:** each document form has **Send to DMS** beside Print (AIR, PAR / ICS / RIS, CAR, PTR / ITR /
+  PRS / RRSP / Disposal, the repair Inspection Report and WMR, a saved RSMI, the JEV of a posted depreciation period): the printed form, as a PDF made in
   the browser, goes to the DMS of the LGU through PIM's only server code, `netlify/functions/send-to-dms.mjs`, which
   holds PIM's secret (Netlify environment variable `DMS_INTAKE_SECRET`, the same as `DMS_INTAKE_PIMS_SECRET` in DMS;
-  never in the code). DMS gives it a DMS No. and starts its route at the sender's step; the AIR then shows its DMS No.,
+  never in the code). DMS gives it a DMS No. and starts its route at the sender's step; the form then shows its DMS No.,
   status and where it is now. The sender's PIM office must be written as in DMS (Settings → Offices).
 
 ---

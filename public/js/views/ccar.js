@@ -9,6 +9,7 @@ import { saveCcar, cancelCcar, setPosting, markCarRepairLines } from "../data.js
 import { printForm, ccarHtml } from "../print.js";
 import { attachmentsCard } from "./attachments.js";
 import { canRenumber, renumberDialog } from "./common.js";
+import { mountDms } from "../dms.js";
 
 const clean = () => window.dispatchEvent(new Event("app:clean"));
 const ccarById = id => (S.d.ccars || []).find(c => c.id === id);
@@ -167,8 +168,9 @@ export function detail(main, [id]) {
           ${c.fromAirId ? `<dt>From</dt><dd>${air ? `<a href="#/airs/${esc(c.fromAirId)}">${c.fromAirNo ? `Delivery Report with AIR ${esc(c.fromAirNo)}` : "the Delivery Report"}</a>` : "a Delivery Report"}${c.endUserName ? ` · ${esc(c.endUserName)}` : ""}</dd>` : ""}
           <dt>Accounting</dt><dd>${c.posting?.posted ? `Posted ${fmtDate(c.posting.date)} · ${esc(c.posting.ref)}` : c.status === "cancelled" ? "—" : "Not yet posted"}</dd>
           <dt>Prepared by</dt><dd>${esc(c.encodedBy?.name || "")}</dd></dl>
+        <div id="dms-status"></div>
         <div class="btn-row" style="margin-top:1rem">
-          <button class="btn sm" id="print">Print CAR</button>
+          <button class="btn sm" id="print">Print CAR</button>${c.status !== "cancelled" ? `<button class="btn sm primary" id="dms">Send to DMS</button>` : ""}
           ${canRenumber(c) && c.status === "accepted" ? `<button class="btn sm" id="renum">Change CAR No.</button>` : ""}
           ${can("issue") && open ? `<a class="btn sm" href="#/car/${c.id}/edit">Edit</a>${!c.fromAirId || air?.status === "ccar" ? `<button class="btn sm danger" id="cx">Cancel CAR</button>` : ""}` : ""}
           ${can("post") && open ? `<a class="btn sm primary" href="#/posting">Post in For Posting</a>` : ""}
@@ -178,6 +180,12 @@ export function detail(main, [id]) {
       </div>
     </div>`;
   $("#print", main).onclick = () => printForm(ccarHtml(c));
+  // Send to DMS (js/dms.js): the printed CAR goes to DMS for the sender's office
+  mountDms($("#dms", main), $("#dms-status", main), {
+    sourceId: `car:${c.id}`, sourceNo: `CAR ${c.number}`, typeCode: "CAR", typeName: "Completion and Acceptance Report",
+    title: [c.supplier, c.purpose].filter(Boolean).join(" — ") || `CAR ${c.number}`, refNo: c.number, amount: c.total,
+    sourceUrl: `https://pms.mgocandoni.com/#/car/${c.id}`,
+  }, () => [ccarHtml(c), "portrait"]);
   $("#renum", main) && ($("#renum", main).onclick = e => renumberDialog("ccar", c, "CAR", c.number, e.target));
   // Tick all: every item to the History of Repair (or none); it follows the boxes ticked one by one
   const allBox = $("#rlall", main), boxes = $$("[data-rl]", main);

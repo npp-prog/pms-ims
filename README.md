@@ -109,8 +109,10 @@ continue at step 4.
   End-User can see.
 - **Office Property:** End-Users see every item whose accountable office is theirs. The security
   rules enforce this, not just the menus.
-- **Renaming an office** in Settings doesn't rename it on existing records. Move those with a
-  transfer, or "Correct record" on the item.
+- **Renaming an office:** Settings → **Rename office** changes the name in the list and on every
+  user, invitation, AIR, CAR, PAR / ICS / RIS, property item, transfer, repair and attachment that
+  carries it. (Editing the list by hand renames it in the list only.)
+- **Administrators' own office** is set on **My Profile**.
 - **Import:** the PMS import reads the office from the Location column ("MAYOR'S OFFICE",
   "SB OFFICE", "MSWDO" and so on). Items whose location is an address (mostly roads, buildings and
   land) get no office; the GSO can assign one with "Correct record".

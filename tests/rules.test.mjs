@@ -764,3 +764,20 @@ test("feedback 11-7: numbers of cancelled documents, fund moves with documents, 
   await assertSucceeds(updateDoc(doc(g, "movements/ITR1"), { number: "2026-11-0701", renumbered: [] }));
   await assertFails(updateDoc(doc(ctx("acc"), "movements/ITR1"), { number: "X" }), "only the GSO");
 });
+
+test("rename office: administrators change only the office name on users and records", async () => {
+  await env.withSecurityRulesDisabled(async c => { const d = c.firestore();
+    await setDoc(doc(d, "airs/RO1"), baseAir({ status: "approved", airNo: "2026-11-0901", office: "Office of the Municipal Accountant" }));
+    await setDoc(doc(d, "assets/RO2"), asset({ holder: { name: "Juan", position: "Clerk", office: "Office of the Municipal Accountant" }, location: "Office of the Municipal Accountant" }));
+    await setDoc(doc(d, "movements/RO3"), { docType: "itr", number: "2026-11-0901", fund: "GF", status: "done", from: { name: "A", office: "Office of the Municipal Accountant" }, to: { name: "B", office: "GSO" } }); });
+  const a = ctx("ad"), NEW = "Municipal Accounting Office";
+  await assertSucceeds(updateDoc(doc(a, "users/ad"), { office: NEW }));
+  await assertSucceeds(updateDoc(doc(a, "users/sa"), { office: NEW }));
+  await assertSucceeds(updateDoc(doc(a, "airs/RO1"), { office: NEW }));
+  await assertSucceeds(updateDoc(doc(a, "assets/RO2"), { "holder.office": NEW, location: NEW }));
+  await assertSucceeds(updateDoc(doc(a, "movements/RO3"), { "from.office": NEW }));
+  await assertFails(updateDoc(doc(a, "movements/RO3"), { "from.name": "Pedro" }), "only the office inside from / to");
+  await assertFails(updateDoc(doc(a, "airs/RO1"), { office: "X", total: 1 }), "nothing but the office");
+  await assertFails(updateDoc(doc(ctx("gso"), "airs/RO1"), { office: "X" }), "administrators only");
+  await assertFails(updateDoc(doc(ctx("eu"), "users/eu"), { office: "X" }), "users don't change their own office");
+});

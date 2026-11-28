@@ -1,7 +1,7 @@
 // Every write the app makes. Multi-document changes run in Firestore transactions so numbering and
 // issued quantities stay exact even when several people work at the same time.
 import {
-  db, doc, collection, setDoc, updateDoc, deleteDoc, addDoc, runTransaction, serverTimestamp, arrayUnion, getDocs, writeBatch, dbError
+  db, doc, collection, setDoc, updateDoc, deleteDoc, addDoc, runTransaction, serverTimestamp, arrayUnion, getDocs, writeBatch, dbError, query, where
 } from "./fb.js";
 import { S, settings, can, isSuper } from "./state.js";
 import { SUPERADMIN_EMAILS, DOC_TYPES, ppeAccount, isSxAccount, fundName } from "./core/catalog.js";
@@ -15,6 +15,7 @@ import {
 const me = () => ({ uid: S.user.uid, name: S.account?.displayName || S.user.displayName || S.user.email, email: S.user.email });
 const stamp = (action, note = "") => ({ at: new Date().toISOString(), uid: S.user.uid, by: me().name, action, ...(note ? { note } : {}) });
 const wrap = async fn => { try { return await fn(); } catch (e) { throw new Error(e.userMessage || dbError(e)); } };
+const isAdminRole = () => ["admin", "superadmin"].includes(S.account?.role);
 const fail = msg => { const e = new Error(msg); e.userMessage = msg; return e; };
 
 export function audit(action, targetType, targetId, details = {}) {
@@ -862,7 +863,9 @@ export function claimSuperadmin(data) {
 export function updateProfile(data) {
   return wrap(() => updateDoc(doc(db, "users", S.user.uid), {
     displayName: String(data.displayName || "").trim(), position: String(data.position || "").trim(),
-    contact: String(data.contact || "").trim(), updatedAt: serverTimestamp()
+    contact: String(data.contact || "").trim(), updatedAt: serverTimestamp(),
+    // administrators set their own office here (an End-User's office decides whose property they see, so theirs is set by an administrator)
+    ...(isAdminRole() && data.office ? { office: String(data.office).trim() } : {})
   }));
 }
 export function setUserAccess(uid, { role, status, note = "", office }) {
@@ -880,6 +883,38 @@ export function setNextNumber(fund, type, date, cls, next) {
     await setDoc(doc(db, "counters", key), { seq: n - 1, updatedAt: serverTimestamp(), setBy: me() });
     audit("numbering_next", "counter", key, { next: n });
     return formatDocNo(cfg.format, { date, fund, cls, seq: n });
+  });
+}
+/** Where an office name is kept, by collection (dotted paths are inside a map). */
+const OFFICE_FIELDS = [
+  ["users", ["office"]], ["invites", ["office"]], ["airs", ["office"]], ["ccars", ["office"]], ["repairs", ["office"]], ["attachments", ["office"]],
+  ["issuances", ["office", "recipient.office"]], ["assets", ["holder.office", "location"]], ["movements", ["from.office", "to.office"]]
+];
+/**
+ * An administrator renames an office everywhere: in the Settings list and on every record that carries the old name
+ * (users, invitations, AIRs, CARs, PAR / ICS / RIS, property items, transfers, repairs, attachments). Returns how many records changed.
+ */
+export function renameOffice(from, to) {
+  return wrap(async () => {
+    from = String(from || "").trim(); to = String(to || "").trim();
+    if (!from || !to) throw fail("Choose the office and type its new name.");
+    if (from === to) throw fail("The new name is the same as the old one.");
+    const list = settings().offices || [];
+    const offices = [...new Set(list.includes(from) ? list.map(o => o === from ? to : o) : [...list, to])];
+    await setDoc(doc(db, "settings", "app"), { offices, updatedAt: serverTimestamp(), updatedBy: me() }, { merge: true });
+    const patches = new Map();
+    for (const [coll, paths] of OFFICE_FIELDS) for (const p of paths) {
+      const snap = await getDocs(query(collection(db, coll), where(p, "==", from)));
+      snap.forEach(d => { const k = `${coll}/${d.id}`; patches.set(k, { ...(patches.get(k) || {}), [p]: to }); });
+    }
+    const entries = [...patches.entries()];
+    for (let i = 0; i < entries.length; i += 400) {
+      const b = writeBatch(db);
+      for (const [path, patch] of entries.slice(i, i + 400)) b.update(doc(db, path), { ...patch, updatedAt: serverTimestamp() });
+      await b.commit();
+    }
+    audit("office_rename", "settings", "app", { from, to, records: entries.length });
+    return entries.length;
   });
 }
 export function saveSettings(patch) {

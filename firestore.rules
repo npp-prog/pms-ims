@@ -34,6 +34,10 @@ service cloud.firestore {
     function myOffice() { return get(userPath()).data.get('office', ''); }
     function sameOffice(office) { return active() && myOffice() != '' && office == myOffice(); }
     function onlyChanged(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+    // Rename office: the map k (holder, recipient, from, to) is unchanged, or only its office changed
+    function officeOnlyIn(k) { return request.resource.data.get(k, null) == resource.data.get(k, null)
+      || (request.resource.data.get(k, null) is map && resource.data.get(k, null) is map
+        && request.resource.data[k].diff(resource.data[k]).affectedKeys().hasOnly(['office'])); }
     function validFund(f) { return f in ['GF', 'SEF', 'TF']; }
 
     // ---------------- users ----------------
@@ -53,6 +57,8 @@ service cloud.firestore {
       allow update: if signedIn() && myEmail() == email && request.auth.token.email_verified == true
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['acceptedUid', 'acceptedAt']) && request.resource.data.acceptedUid == request.auth.uid;
       allow delete: if isAdmin();
+      // an administrator renames an office (Settings → Rename office)
+      allow update: if isAdmin() && onlyChanged(['office', 'updatedAt']);
     }
 
     match /users/{uid} {
@@ -75,7 +81,11 @@ service cloud.firestore {
           && request.resource.data.role == 'superadmin' && request.resource.data.status == 'active')
         // everyone edits their own profile details — not their office, which decides whose property they see
         || (signedIn() && request.auth.uid == uid && onlyChanged(['displayName', 'position', 'contact', 'photoURL', 'updatedAt']))
+        // … administrators their own office too (they see all property whatever their office)
+        || (isAdmin() && request.auth.uid == uid && onlyChanged(['displayName', 'position', 'contact', 'photoURL', 'office', 'updatedAt']))
         // administrators set other people's role and status
+        // an administrator renames an office (Settings → Rename office): only the office name changes
+        || (isAdmin() && onlyChanged(['office', 'updatedAt']))
         || (isAdmin() && request.auth.uid != uid
           && onlyChanged(['role', 'status', 'note', 'office', 'reviewedBy', 'reviewedAt', 'updatedAt'])
           && request.resource.data.role in ['superadmin', 'admin', 'accounting', 'gso', 'enduser']
@@ -483,6 +493,10 @@ service cloud.firestore {
     match /{coll}/{id} {
       allow delete: if isSuper() && coll in ['airs', 'issuances', 'assets', 'movements', 'repairs', 'cipProjects', 'swa',
         'depreciation', 'tbSnapshots', 'attachments', 'items', 'docNumbers', 'counters', 'rsmis', 'ccars'];
+      // an administrator renames an office (Settings → Rename office): on each record only the office name changes
+      allow update: if isAdmin() && coll in ['airs', 'ccars', 'repairs', 'attachments', 'issuances', 'assets', 'movements']
+        && onlyChanged(['office', 'recipient', 'holder', 'from', 'to', 'location', 'updatedAt'])
+        && officeOnlyIn('recipient') && officeOnlyIn('holder') && officeOnlyIn('from') && officeOnlyIn('to');
     }
 
     // ---------------- audit trail (append-only) ----------------

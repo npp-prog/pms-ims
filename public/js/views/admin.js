@@ -4,7 +4,7 @@ import { S, isSuper, settings } from "../state.js";
 import { $, $$, esc, busy, toast, fmtDate, fmtDateTime, opts, renderTable, openModal, userBadge, avatar, confirmBox } from "../ui.js";
 import { ROLES, ROLE_NAMES, FUNDS, ACCOUNTS_BY_CATEGORY, STANDARD_CHART, ACCOUNT_KINDS, DEP_EXPENSE_NAMES, applyChartOfAccounts, checkChartAccount } from "../core/catalog.js";
 import { NUMBERED_DOCS, NUMBER_RESETS, numberingFor, seriesKey, formatDocNo, checkNumbering } from "../core/logic.js";
-import { setUserAccess, saveSettings, updateProfile, setNextNumber, rebuildItemList, clearRecords } from "../data.js";
+import { setUserAccess, saveSettings, updateProfile, setNextNumber, rebuildItemList, clearRecords, renameOffice } from "../data.js";
 
 const ROLE_HELP = {
   enduser: "Encodes AIRs for deliveries to their office; sees the PAR / ICS / RIS issued from them.",
@@ -65,7 +65,7 @@ export function settingsPage(main) {
   main.innerHTML = `<div class="page-head"><div><h1>Settings</h1><p>Used on printed forms and as defaults when encoding.</p></div></div>
     <form id="sf" class="card grid g2">
       <fieldset class="spanall"><legend>Entity</legend><div class="grid g2">${f("entityName", "Entity name", s.entityName)}${f("address", "Address", s.address)}</div></fieldset>
-      <fieldset class="spanall"><legend>Offices / departments</legend><label>One per line — offered when End-Users register and encode AIRs</label><textarea name="offices" rows="8">${esc(s.offices.join("\n"))}</textarea></fieldset>
+      <fieldset class="spanall"><legend>Offices / departments</legend><label>One per line — offered when End-Users register and encode AIRs</label><textarea name="offices" rows="8">${esc(s.offices.join("\n"))}</textarea><div class="btn-row" style="margin-top:.4rem"><button type="button" class="btn sm" id="renoff">Rename office</button><span class="xs muted" style="align-self:center">Changes the name here and on every user, document and property item that carries it.</span></div></fieldset>
       <fieldset class="spanall"><legend>Thresholds</legend><div class="grid g2">
         ${f("capitalization", "Capitalization threshold — unit cost at or above this is PPE (₱)", s.thresholds.capitalization, "number")}
         ${f("sxHighValue", "Semi-Expendable high-value threshold — above this is SPHV, else SPLV (₱)", s.thresholds.sxHighValue, "number")}</div></fieldset>
@@ -112,6 +112,18 @@ export function settingsPage(main) {
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
     toast(`Backup downloaded: ${d.assets.length} property records, ${d.airs.length} AIRs, ${d.docs.length} documents.`, "ok");
   };
+  $("#renoff", main).onclick = async e => {
+    const list = settings().offices || [];
+    const v = await confirmBox({ title: "Rename office", body: "The new name replaces the old one in the list above and on every user, AIR, CAR, PAR / ICS / RIS, property item, transfer, repair and attachment that carries it.",
+      fields: [{ name: "from", label: "Office", type: "select", options: list.map(o => [o, o]), required: true },
+        { name: "to", label: "New name", required: true, placeholder: "e.g. Municipal Accounting Office" }], confirmText: "Rename" });
+    if (!v) return;
+    busy(e.target, async () => {
+      const n = await renameOffice(v.from, v.to);
+      const ta = $("#sf [name=offices]", main); if (ta) ta.value = (settings().offices || []).map(o => o === v.from.trim() ? v.to.trim() : o).filter((o, k, arr) => arr.indexOf(o) === k).join("\n");
+      toast(`"${v.from}" renamed to "${v.to}" — ${n} record${n === 1 ? "" : "s"} updated.`, "ok");
+    }).catch(() => {});
+  };
   $("#sf", main).onsubmit = e => {
     e.preventDefault();
     const v = Object.fromEntries(new FormData(e.target).entries());
@@ -153,7 +165,9 @@ export function profile(main) {
   main.innerHTML = `<div class="page-head"><div><h1>My Profile</h1><p>${esc(a.email)} · ${esc(ROLE_NAMES[a.role] || "")}</p></div></div>
     <form id="pf" class="card grid g2">
       <div><label class="req">Full name</label><input name="displayName" value="${esc(a.displayName)}"></div>
-      <div><label>Office / department</label><input value="${esc(a.office)}" disabled><div class="xs muted">Set by an administrator — ask one if your office changed.</div></div>
+      ${["admin", "superadmin"].includes(a.role)
+        ? `<div><label>Office / department</label><select name="office">${opts([...(a.office && !settings().offices.includes(a.office) ? [[a.office, `${a.office} (not in the list)`]] : []), ...settings().offices.map(o => [o, o])], a.office || "")}</select><div class="xs muted">The list is in Settings → Offices / departments.</div></div>`
+        : `<div><label>Office / department</label><input value="${esc(a.office)}" disabled><div class="xs muted">Set by an administrator — ask one if your office changed.</div></div>`}
       <div><label>Position / designation</label><input name="position" value="${esc(a.position)}"></div>
       <div><label>Contact number</label><input name="contact" value="${esc(a.contact || "")}"></div>
       <div class="spanall btn-row end"><button class="btn primary" type="submit">Save profile</button></div></form>

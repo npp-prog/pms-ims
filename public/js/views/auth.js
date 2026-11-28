@@ -67,7 +67,7 @@ export function renderLogin(root, mode = "signin") {
       <div class="auth-links">${create
         ? `<button class="link" id="to-in">I already have an account</button>`
         : `<button class="link" id="to-create">Create an account</button><button class="link" id="forgot">Forgot password?</button>`}</div>
-      <p class="xs muted" style="margin-top:2rem">For official use of the Municipal Government of Candoni. Personal information is processed under the Data Privacy Act of 2012 (RA 10173).</p>
+      <p class="xs muted" style="margin-top:2rem">For official use of the Municipal Government of Candoni. Personal information is processed under the Data Privacy Act of 2012 (RA 10173): see the <a href="#/privacy">privacy notice</a>.</p>
     </div></section></div>`;
   const msg = (t, ok) => { const m = $("#msg"); m.textContent = t; m.className = "form-msg " + (ok ? "ok" : "err"); };
   $("#g").onclick = async () => {

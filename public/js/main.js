@@ -18,6 +18,7 @@ import * as Cip from "./views/cip.js";
 import * as Repairs from "./views/repairs.js";
 import * as Ccar from "./views/ccar.js";
 import * as Guide from "./views/guide.js";
+import * as Privacy from "./views/privacy.js";
 import { counts } from "./views/common.js";
 
 const ICON = { menu: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>`,
@@ -61,6 +62,7 @@ let screen = "", current = null, dirty = false, renderTimer = null, activeRole =
 const publicTagId = () => (location.hash.match(/^#\/assets\/([A-Za-z0-9]+)$/) || [])[1] || "";
 function signedOut() {
   const id = publicTagId();
+  if (location.hash === "#/privacy") { screen = "public"; Privacy.renderPublicPrivacy($("#app"), () => { history.replaceState(null, "", location.pathname + location.search); screen = "login"; Auth.renderLogin($("#app")); }); return; }
   if (id && !wantLogin) { screen = "public"; Auth.renderPublicTag($("#app"), id, () => { wantLogin = true; screen = "login"; Auth.renderLogin($("#app")); }); return; }
   screen = "login"; Auth.renderLogin($("#app"));
 }
@@ -135,7 +137,7 @@ const ROUTES = {
   repairs: () => Repairs.list, repairNew: () => Repairs.form, repair: () => Repairs.detail, repairEdit: () => Repairs.form,
   reports: () => can("viewAll") && Reports.reports,
   users: () => isAdmin() && Admin.users, settings: () => isAdmin() && Admin.settingsPage, audit: () => isAdmin() && Admin.audit,
-  profile: () => Admin.profile, guide: () => Guide.guide
+  profile: () => Admin.profile, guide: () => Guide.guide, privacy: () => Privacy.privacy
 };
 
 function parseHash() {
@@ -176,7 +178,7 @@ function renderShell() {
         <a class="side-brand" href="#/home"><img class="seal" src="assets/municipal-seal.png" alt=""><span class="brand"><b>PIMS</b><span>Property &amp; Inventory Management<br>Municipal Government of Candoni</span></span></a>
         <div class="fund"><label for="fund-sel">Fund</label><select id="fund-sel" class="fund-select" data-nodirty>${opts(FUNDS.map(f => [f.code, f.name]), S.fund)}</select></div>
         <nav id="nav" class="side-nav"></nav>
-        <div class="side-foot">Property and Inventory Management System · <a href="https://dms.mgocandoni.com/privacy" target="_blank" rel="noopener">Privacy</a> · <a href="#/guide">How to use PIMS</a></div>
+        <div class="side-foot">Property and Inventory Management System · <a href="#/privacy">Privacy</a> · <a href="#/guide">How to use PIMS</a></div>
       </aside>
       <div class="scrim" id="scrim"></div>
       <div class="inset">
@@ -210,7 +212,7 @@ function renderShell() {
 const trail = [], scrollAt = {};
 let lastHash = location.hash, restoreTo = null;
 function goBack() { if (trail.length) location.hash = trail[trail.length - 1]; }
-window.addEventListener("hashchange", () => { if (screen === "public" && publicTagId()) signedOut(); });
+window.addEventListener("hashchange", () => { if ((screen === "public" && publicTagId()) || (["public", "login"].includes(screen) && location.hash === "#/privacy")) signedOut(); });
 window.addEventListener("hashchange", () => {
   scrollAt[lastHash] = window.scrollY;
   const back = trail.length && trail[trail.length - 1] === location.hash; // our Back button or the browser's
@@ -280,5 +282,5 @@ function updateChrome() {
     bar.innerHTML = g?.label ? g.items.map(([k, l, c]) => `<a href="#/${k}" role="tab" aria-selected="${active === k}" class="tab${active === k ? " on" : ""}">${esc(l)}${c ? `<span class="tab-count">${c}</span>` : ""}</a>`).join("") : "";
   }
   const crumbs = $("#crumbs");
-  if (crumbs) crumbs.innerHTML = `<b>${esc(item?.[1] || g?.label || ({ guide: "How to use PIMS" })[current?.name] || "Dashboard")}</b>`;
+  if (crumbs) crumbs.innerHTML = `<b>${esc(item?.[1] || g?.label || ({ guide: "How to use PIMS", privacy: "Privacy notice" })[current?.name] || "Dashboard")}</b>`;
 }

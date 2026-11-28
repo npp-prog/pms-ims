@@ -13,5 +13,8 @@
     "@firebase/rules-unit-testing": "^3.0.4",
     "firebase": "^10.12.2",
     "firebase-tools": "^13.29.0"
+  },
+  "dependencies": {
+    "jose": "^5.9.6"
   }
 }

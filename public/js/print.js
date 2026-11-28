@@ -20,7 +20,7 @@ export function printForm(html, orientation = "portrait") {
   }).catch(() => { qrs.forEach(el => { el.textContent = "QR unavailable offline"; }); setTimeout(() => window.print(), 200); });
 }
 let qrLib;
-function loadQR() {
+export function loadQR() {
   if (window.QRCode) return Promise.resolve();
   return qrLib ||= new Promise((ok, fail) => {
     const sc = document.createElement("script");

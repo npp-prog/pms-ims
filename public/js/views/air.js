@@ -8,6 +8,7 @@ import { FUNDS, fundName, CATEGORIES, ACCOUNTS_BY_CATEGORY, accountName } from "
 import { numberingFor, buildItemCatalog, findItem, AIR_STATUS, suggestCategory, lineAmount, linesTotal, remainingQty, postingSummary, stockCards, validateAir, suggestStockNo } from "../core/logic.js";
 import { saveAir, deleteAir, approveAir, returnAir, airMissingFiles, cancelAir, changeAirFund, correctAir } from "../data.js";
 import { printForm, airHtml } from "../print.js";
+import { mountDms } from "../dms.js";
 import { attachmentsCard } from "./attachments.js";
 import { canRenumber, renumberDialog } from "./common.js";
 
@@ -240,8 +241,9 @@ export function detail(main, [id]) {
           <dt>Received</dt><dd>${fmtDate(a.acceptance?.dateReceived)} · ${a.acceptance?.status === "partial" ? `Partial — ${esc(a.acceptance.partialNote)}` : "Complete"}</dd>` : ""}
           ${(a.lines || []).some(l => l.category === "cons") && issuedStage ? `<dt>Supply receipt</dt><dd>${a.posting?.posted ? `Posted · ${esc(a.posting.ref)} · ${fmtDate(a.posting.date)}` : "Not yet posted by Accounting"}</dd>` : ""}
         </dl>
+        <div id="dms-status"></div>
         <div class="btn-row" style="margin-top:1rem" id="acts">
-          ${a.airNo ? `<button class="btn sm" id="print">Print AIR</button>` : ""}${a.ccarId ? `<a class="btn sm" href="#/car/${esc(a.ccarId)}">Open CAR ${esc(a.ccarNo)}</a>` : ""}
+          ${a.airNo ? `<button class="btn sm" id="print">Print AIR</button><button class="btn sm primary" id="dms">Send to DMS</button>` : ""}${a.ccarId ? `<a class="btn sm" href="#/car/${esc(a.ccarId)}">Open CAR ${esc(a.ccarNo)}</a>` : ""}
           ${a.airNo && canRenumber(a) ? `<button class="btn sm" id="renum">Change AIR No.</button>` : ""}
           ${toSubmit ? `<a class="btn sm${missing.length ? " primary" : ""}" href="#/airs/${a.id}/edit">${a.status === "returned" ? "Correct and resubmit" : "Edit / submit"}</a>` : ""}
           ${owner && a.status === "draft" ? `<button class="btn sm danger" id="deld">Delete draft</button>` : ""}
@@ -258,6 +260,12 @@ export function detail(main, [id]) {
       </div>
     </div>`;
   $("#print", main) && ($("#print", main).onclick = () => printForm(airHtml(a)));
+  // Send to DMS (js/dms.js): the printed AIR goes to DMS for the sender's office; its DMS No. and status show here
+  a.airNo && mountDms($("#dms", main), $("#dms-status", main), {
+    sourceId: `air:${a.id}`, sourceNo: `AIR ${a.airNo}`, typeCode: "AIR", typeName: "Acceptance and Inspection Report",
+    title: [a.supplier, a.purpose].filter(Boolean).join(" — ") || `AIR ${a.airNo}`, refNo: a.airNo, amount: a.total,
+    sourceUrl: `https://pms.mgocandoni.com/#/airs/${a.id}`,
+  }, () => [airHtml(a), "portrait"]);
   $("#renum", main) && ($("#renum", main).onclick = e => renumberDialog("air", a, "AIR", a.airNo, e.target));
   // Photo and invoice of the delivery: attached by the End-Users of the office (or the GSO / Accounting); once the GSO
   // gives the AIR its number, every file is shown and downloaded as "<AIR No.>-<document type>".

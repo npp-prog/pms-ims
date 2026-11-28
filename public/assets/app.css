@@ -504,3 +504,7 @@ tr.sel td { background: var(--gold-soft) !important; }
 .pt tr.sig-top td { border-bottom: 0; padding: 8px 8px 0; height: 78px; }
 .pt tr.sig-bot td { border-top: 0; vertical-align: bottom; padding: 0 8px 6px; }
 .pt tr.sig-bot .pf-signame { margin-top: 26px; }
+/* Send to DMS (js/dms.js): the document's DMS No., status and where it is now, in DMS's teal */
+.dms-strip { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .7rem; margin: 1rem 0 0; padding: .6rem .8rem; border-radius: 10px;
+  background: #d2f6f1; border: 1px solid #8ee6dc; color: #0b3b36; font-size: .88rem; }
+.dms-strip a { margin-left: auto; font-weight: 600; color: inherit; }

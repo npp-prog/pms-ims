@@ -25,3 +25,8 @@
   for = "/assets/app.css"
   [headers.values]
     Cache-Control = "no-cache"
+
+# Send to DMS (netlify/functions/send-to-dms.mjs): the only server code; its secret lives in Netlify's environment variables.
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"

@@ -29,7 +29,7 @@ export function stock(main) {
   const asOf = st.asOf || "", canIssue = can("issue") && !asOf, sel = new Set();
   const cards = stockCards(S.d.airs, S.d.docs, S.fund, asOf).filter(c => c.moves.length);
   const val = t => cards.filter(c => typeOf(c) === t).reduce((x, c) => x + c.balValue, 0);
-  main.innerHTML = `<div class="page-head"><div><h1>Inventory Registry</h1><p>Consumable and for-distribution items in the ${esc(fundName(S.fund))}: received on approved AIRs (or brought over from IMS), less what was issued on RIS — one row per Stock No. Open an item for its Stock Card (GSO) and Supplies Ledger Card (Accounting).</p></div></div>
+  main.innerHTML = `<div class="page-head"><div><h1>Inventory Registry</h1></div></div>
     <div class="stats">
       <div class="stat"><span class="n">${cards.filter(c => c.balQty > 0).length}</span><span class="l">Items on hand</span></div>
       <div class="stat"><span class="n">${money(val("cons"))}</span><span class="l">Consumable — on hand</span></div>

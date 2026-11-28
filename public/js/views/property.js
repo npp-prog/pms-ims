@@ -31,7 +31,7 @@ function registry(main, itemType) {
   const pending = a => !inRegistry(a);
   const title = ppe ? "Property, Plant & Equipment" : "Semi-Expendable Property";
   const canMove = can("issue");
-  main.innerHTML = `<div class="page-head"><div><h1>${title}</h1><p>Every ${ppe ? "PPE" : "semi-expendable"} record in the ${esc(fundName(S.fund))}: issued on a ${ppe ? "PAR" : "ICS"} and posted by Accounting, or brought in through Data Import.${canMove ? " Tick items held by one person to transfer, return or dispose of them." : ""}</p></div>
+  main.innerHTML = `<div class="page-head"><div><h1>${title}</h1></div>
     <div class="btn-row">
       ${canMove ? `<button class="btn" data-mv="transfer" disabled>Transfer (${ppe ? "PTR" : "ITR"})</button><button class="btn" data-mv="return" disabled>Return (${ppe ? "PRS" : "RRSP"})</button><button class="btn danger" data-mv="dispose" disabled>Dispose</button>` : ""}</div></div>
     ${(() => { const w = awaitingPosting().filter(a => a.itemType === itemType); return w.length ? `<div class="notice info">${w.length} item${w.length === 1 ? "" : "s"} issued on ${ppe ? "PAR" : "ICS"} (${money(w.reduce((t, a) => t + a.cost, 0))}) ${w.length === 1 ? "is" : "are"} not in the registry yet — ${w.length === 1 ? "it enters" : "they enter"} once Accounting posts the ${ppe ? "PAR" : "ICS"}. ${can("post") ? `<a href="#/posting">Open For Posting</a>` : ""}</div>` : ""; })()}
@@ -96,7 +96,7 @@ export function mine(main) {
   const office = S.account?.office || "";
   const rows = S.d.assets.filter(a => ["active", "returned"].includes(a.status));
   const isMine = a => a.custodianUid === S.user.uid;
-  main.innerHTML = `<div class="page-head"><div><h1>Office Property</h1><p>PPE and semi-expendable property held by ${office ? `the <b>${esc(office)}</b>` : "your office"}, including what is under your own name. You can record repairs of items under your name; to return or transfer an item, coordinate with the GSO.</p></div></div>
+  main.innerHTML = `<div class="page-head"><div><h1>Office Property</h1></div></div>
     ${office ? "" : `<div class="notice warn">Your account has no office yet, so only property under your own name is shown. Ask an administrator to set your office.</div>`}
     <div class="card" id="t"></div>`;
   renderTable($("#t", main), {
@@ -284,7 +284,7 @@ function movementModal(kind, assets) {
 /* ---------------- movements list and detail ---------------- */
 export function movements(main) {
   const rows = S.d.movements.filter(x => x.fund === S.fund);
-  main.innerHTML = `<div class="page-head"><div><h1>Transfers, Returns &amp; Disposals</h1><p>PTR / ITR, PRS / RRSP and disposal reports in the ${esc(fundName(S.fund))}. Start one from the PPE or Semi-Expendable registry.</p></div></div><div class="card" id="t"></div>`;
+  main.innerHTML = `<div class="page-head"><div><h1>Transfers, Returns &amp; Disposals</h1></div></div><div class="card" id="t"></div>`;
   renderTable($("#t", main), {
     id: "movements", rows, pageSize: 50, defaultSort: 0, defaultDir: -1,
     searchText: x => `${x.number} ${x.from?.name} ${x.to?.name} ${x.lines.map(l => `${l.propertyNo} ${l.description}`).join(" ")}`,

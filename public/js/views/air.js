@@ -24,8 +24,7 @@ export function list(main) {
   // the GSO and Accounting see the AIRs only: the inventoriable items approved at inspection (Delivery Reports waiting are on
   // For Inspection; non-inventoriable deliveries are on the CAR list)
   const rows = enduser ? S.d.airs : fundAirs().filter(a => a.airNo && ["approved", "issued", "cancelled"].includes(a.status));
-  main.innerHTML = `<div class="page-head"><div><h1>${enduser ? "Office Delivery Reports" : "Acceptance and Inspection Reports (AIR)"}</h1>
-      <p>${enduser ? `Every Delivery Report of ${office ? `the <b>${esc(office)}</b>` : "your office"} — yours, including your drafts, and the ones your colleagues submitted. Encode each delivery you received, items and services; the GSO inspects it, puts what is inventoriable on an AIR (then issues the PAR, ICS or RIS) and what is not on a CAR. You can edit only your own drafts and returned Delivery Reports.` : `The AIRs of the ${esc(fundName(S.fund))}: the inventoriable items — PPE, Semi-Expendable and supplies — approved at the GSO's inspection of a Delivery Report. Delivery Reports waiting for inspection are on <a href="#/inspect">For Inspection</a>; non-inventoriable items are on the <a href="#/car">CAR</a>.`}</p></div>
+  main.innerHTML = `<div class="page-head"><div><h1>${enduser ? "Office Delivery Reports" : "Acceptance and Inspection Reports (AIR)"}</h1></div>
       <div class="btn-row"><button class="btn" id="csv">Download CSV</button></div></div>
     <div class="card" id="t"></div>`;
   const t = renderTable($("#t", main), {
@@ -56,8 +55,7 @@ export function inspectQueue(main) {
   // every Delivery Report not yet inspected waits here — submitted, or returned to the End-User for correction; once the
   // GSO approves it, its inventoriable items go to the AIR and the rest to the CAR, and it leaves this list
   const rows = fundAirs().filter(a => ["submitted", "returned"].includes(a.status)).sort((a, b) => (a.submittedAt?.seconds || 0) - (b.submittedAt?.seconds || 0));
-  main.innerHTML = `<div class="page-head"><div><h1>For Inspection</h1><p>Every Delivery Report in the ${esc(fundName(S.fund))} not yet inspected, inventoriable or not. Open one to record the inspection and acceptance and classify each item:
-    on approval the inventoriable items go to the <a href="#/airs">AIR</a> and the non-inventoriable ones to the <a href="#/car">CAR</a>. Or return it to the End-User with remarks; it stays here, marked Returned, until they resubmit.</p></div></div><div class="card" id="t"></div>`;
+  main.innerHTML = `<div class="page-head"><div><h1>For Inspection</h1></div></div><div class="card" id="t"></div>`;
   renderTable($("#t", main), {
     id: "inspect", rows, pageSize: 30,
     searchText: a => `${a.supplier} ${a.office} ${a.endUserName} ${(a.lines || []).map(l => l.description).join(" ")}`,
@@ -84,10 +82,7 @@ export function form(main, [id]) {
   const th = settings().thresholds;
   let lines = a ? a.lines.map(l => ({ ...l })) : [{ id: uid(), kind: "equipment", unit: "unit", qty: 1 }];
   const missing = a ? airMissingFiles(a.id) : ["photo", "invoice"];
-  main.innerHTML = `<div class="page-head"><div><h1>${a ? "Edit Delivery Report" : "New Delivery Report"}</h1>
-      <p>Encode <b>everything delivered</b> — items and services — exactly as on the supplier's invoice / delivery receipt. The GSO inspects it and decides what is
-        inventoriable (PPE, Semi-Expendable, supplies: they go on the <b>AIR</b>) and what is not (they go on a <b>CAR</b>), and gives each its number.
-        Save it as a draft, then attach the <b>photo</b> and the <b>invoice</b> on its page — it can be submitted to the GSO only once both are attached.</p></div></div>
+  main.innerHTML = `<div class="page-head"><div><h1>${a ? "Edit Delivery Report" : "New Delivery Report"}</h1></div></div>
     ${a?.status === "returned" && a.gsoRemarks ? `<div class="notice bad"><b>Returned by the GSO:</b> ${esc(a.gsoRemarks)}</div>` : ""}
     <form id="af" class="card" novalidate>
       <div class="grid g4">

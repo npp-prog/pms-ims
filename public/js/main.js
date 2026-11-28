@@ -172,7 +172,7 @@ function renderShell() {
   $("#app").innerHTML = `
     <div class="shell">
       <aside class="side" aria-label="Main">
-        <a class="side-brand" href="#/home"><img class="seal" src="assets/municipal-seal.png" alt=""><span class="brand"><b>PIM</b><span>Property &amp; Inventory Management<br>Municipal Government of Candoni</span></span></a>
+        <a class="side-brand" href="#/home"><img class="seal" src="assets/municipal-seal.png" alt=""><span class="brand"><b>PIMS</b><span>Property &amp; Inventory Management<br>Municipal Government of Candoni</span></span></a>
         <div class="fund"><label for="fund-sel">Fund</label><select id="fund-sel" class="fund-select" data-nodirty>${opts(FUNDS.map(f => [f.code, f.name]), S.fund)}</select></div>
         <nav id="nav" class="side-nav"></nav>
         <div class="side-foot"><a class="me" id="me" href="#/profile" title="My Profile"></a>

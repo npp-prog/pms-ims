@@ -18,8 +18,7 @@ const badge = c => c.status === "cancelled" ? B("Cancelled", "b-dark") : c.posti
 export function list(main) {
   const enduser = role() === "enduser";
   const rows = (S.d.ccars || []).filter(c => enduser || c.fund === S.fund);
-  main.innerHTML = `<div class="page-head"><div><h1>Completion and Acceptance Reports (CAR)</h1><p>Completion and Acceptance Reports for goods and labor / services the GSO finds
-      <b>non-inventoriable</b>${enduser ? ` for ${esc(S.account?.office || "your office")}` : ` in the ${esc(fundName(S.fund))}`}. Every CAR starts from a Delivery Report: the GSO makes it when inspecting one. They never enter the inventory or the registries; Accounting posts each one with its JEV.</p></div>
+  main.innerHTML = `<div class="page-head"><div><h1>Completion and Acceptance Reports (CAR)</h1></div>
     <div class="btn-row"><button class="btn" id="csv">CSV</button></div></div><div class="card" id="t"></div>`;
   const t = renderTable($("#t", main), {
     id: "ccar", rows, pageSize: 50, defaultSort: 0, defaultDir: -1,
@@ -54,8 +53,7 @@ export function form(main, [id]) {
   let lines = (c.lines || []).map(l => ({ id: l.id || uid(), component: l.component || "goods", use: l.use || "", description: l.description, specs: l.specs || "", unit: l.unit, qty: l.qty, unitCost: l.unitCost }));
   if (!lines.length) lines = [{ id: uid(), component: "goods", unit: "", qty: 1 }];
   const v = c.verification || {}, a = c.acceptance || {}, r = c.receipt || {}, today = manilaToday();
-  main.innerHTML = `<div class="page-head"><div><h1>Edit CAR ${esc(c.number)}</h1>
-      <p>For goods and labor / services the GSO finds <b>non-inventoriable</b>: they are accepted and expensed here, and never enter the inventory or the registries. Accounting posts the CAR with its JEV.</p></div></div>
+  main.innerHTML = `<div class="page-head"><div><h1>Edit CAR ${esc(c.number)}</h1></div></div>
     <form id="cf" class="card" novalidate>
       <div class="grid g4">
         <div><label class="req">Fund</label><select name="fund">${opts(FUNDS.map(f => [f.code, f.name]), c.fund)}</select>

@@ -15,7 +15,7 @@ const hero = () => `<section class="auth-hero">
     <div class="top"><img class="seal" src="assets/municipal-seal.png" alt="Seal of the Municipality of Candoni">
       <div class="lgu">Republic of the Philippines<b>Municipal Government of Candoni</b>Negros Occidental</div></div>
     <div>
-      <h1><b class="pim">PIM</b>Property &amp; Inventory <em>Management</em></h1>
+      <h1><b class="pim">PIMS</b>Property &amp; Inventory <em>Management</em></h1>
       <p class="sub">From the Acceptance and Inspection Report to PAR, ICS and RIS, the property register, depreciation and Accounting posting — in one place.</p>
       <ul class="feats">${["AIR encoded by End-Users", "GSO inspection and issuance", "Ledger and Property Cards", "Depreciation and TB reconciliation"].map(t => `<li>${CHK}<span>${t}</span></li>`).join("")}</ul>
       <div class="pillars"><span>ACCOUNTABILITY.</span><span>TRANSPARENCY.</span><span>SERVICE.</span></div>
@@ -38,7 +38,7 @@ export async function renderPublicTag(root, id, onSignIn) {
   const row = (k, v) => v ? `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>` : "";
   const STATUS = { active: "In use", returned: "Returned to the GSO", disposed: "Disposed" };
   root.innerHTML = `<div class="center-screen"><div class="auth-box public-tag">
-      <div class="pt-head"><img src="assets/municipal-seal.png" alt="Seal of the Municipality of Candoni"><div><b>PIM</b><span>Property &amp; Inventory Management · Municipal Government of Candoni</span></div></div>
+      <div class="pt-head"><img src="assets/municipal-seal.png" alt="Seal of the Municipality of Candoni"><div><b>PIMS</b><span>Property &amp; Inventory Management · Municipal Government of Candoni</span></div></div>
       ${a ? `<h2>${esc(a.propertyNo || "No property number")}</h2><p class="muted" style="margin-top:-.2rem">${esc(a.description || "")}</p>
         <dl class="kv">${row("Account", a.accountCode ? `${a.accountCode} ${accountName(a.accountCode)}` : "")}${row("Fund", a.fund ? fundName(a.fund) : "")}
           ${row("Type", a.itemType === "sx" ? "Semi-expendable property" : "Property, plant and equipment")}${row("Date acquired", a.dateAcquired ? fmtDate(a.dateAcquired) : "")}

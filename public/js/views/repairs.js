@@ -22,7 +22,7 @@ export const printHistory = a => printForm(repairHistoryHtml(a, repairsOf(a.id))
 export function list(main) {
   const enduser = role() === "enduser";
   const rows = enduser ? S.d.repairs : S.d.repairs.filter(r => r.fund === S.fund);
-  main.innerHTML = `<div class="page-head"><div><h1>History of Repair</h1><p>${enduser ? "Request the repair of property under your name. The GSO inspects it before and after the repair, Accounting posts it, and once verified it becomes part of the item's history." : `Repairs in the ${esc(fundName(S.fund))}: pre-repair inspection, job order, post-repair inspection (with the WMR), Accounting posting and verification.`}</p></div>
+  main.innerHTML = `<div class="page-head"><div><h1>History of Repair</h1></div>
     <div class="btn-row"><a class="btn primary" href="#/repairs/new">Request a repair</a><button class="btn" id="csv">CSV</button></div></div><div class="card" id="t"></div>`;
   const t = renderTable($("#t", main), {
     id: "repairs-" + role(), rows, pageSize: 50, defaultSort: 0, defaultDir: -1,
@@ -59,8 +59,7 @@ export function form(main, [id, assetId]) {
   const v = k => esc(r?.[k] ?? "");
   const last = asset ? lastRepairOf(asset.id, r?.id) : null;
   const lastText = x => x ? `${x.nature || x.parts?.map(l => l.description).join(", ") || "Repair"} — JO ${x.jobOrderNo}, ${fmtDate(x.jobOrderDate)} (${money(x.totalCost)})` : "";
-  main.innerHTML = `<div class="page-head"><div><h1>${jo ? `Job order${r?.jobOrderNo ? ` — JO ${esc(r.jobOrderNo)}` : ""}` : r ? "Edit the repair request" : "Request a repair"}</h1>
-      <p>${jo ? "The GSO approved this repair. Record the job order: repair shop, invoice, spare parts and labor. The GSO then does the post-repair inspection." : `Describe the complaints. The GSO inspects the item before it is repaired. ${role() === "enduser" ? "Only property under your name can be chosen." : ""}`}</p></div></div>
+  main.innerHTML = `<div class="page-head"><div><h1>${jo ? `Job order${r?.jobOrderNo ? ` — JO ${esc(r.jobOrderNo)}` : ""}` : r ? "Edit the repair request" : "Request a repair"}</h1></div></div>
     ${r?.status === "returned" && r.gsoRemarks ? `<div class="notice bad"><b>Returned by the GSO:</b> ${esc(r.gsoRemarks)}</div>` : ""}
     ${jo && r?.preInspection ? `<div class="notice info"><b>Pre-repair inspection</b> (${fmtDate(r.preInspection.date)}, ${esc(r.preInspection.inspector)}): ${esc(r.preInspection.findings)}</div>` : ""}
     <form id="rf" class="card" novalidate>

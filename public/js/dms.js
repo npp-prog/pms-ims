@@ -55,7 +55,7 @@ export async function formPdf(html, orientation = "portrait") {
 
 async function call(body) {
   const user = auth.currentUser;
-  if (!user) throw new Error("Sign in to PIM again.");
+  if (!user) throw new Error("Sign in to PIMS again.");
   const r = await fetch(FN, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${await user.getIdToken()}` }, body: JSON.stringify(body) });
   const out = await r.json().catch(() => ({ ok: false, error: r.status === 404 ? "Send to DMS is not installed on this site yet." : `Error ${r.status}.` }));
   if (!out.ok) throw Object.assign(new Error(out.error || "DMS did not take it."), { status: r.status });

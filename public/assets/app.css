@@ -553,3 +553,24 @@ body.side-collapsed .side-nav { padding: .6rem .6rem 1rem; }
 .tabs button.active { color: var(--ink); background: #fff; border-color: var(--line); box-shadow: 0 1px 0 #fff; }
 @media (max-width: 900px) { .tab-bar { padding: .45rem .6rem 0; } }
 @media print { .tab-bar { display: none !important; } }
+
+/* ---------- Colour scheme (the user's decision): Blue steel the major colour, Teal and Aquamarine the accents.
+   Blue steel: buttons, the current section and tab, headings, links. Teal: the second accent (focus, progress,
+   OK states). Aquamarine: light highlights (selected rows, the fund chip, waiting counts). ---------- */
+:root {
+  --ink: #23405c; --ink-2: #2a4a68; --text: #2a3f55;
+  --primary: #4682b4; --primary-2: #3a6e9a;
+  --green: #2f5f86; --green-2: #3a6e9a; --green-3: #4682b4; --green-line: #5b8fbd; --green-muted: #9dbbd6; --green-text: #dce8f3; --green-soft: #edf4fa;
+  --gold: #008080; --gold-2: #006d6d; --gold-ink: #005f5f; --gold-soft: #e3fbf3; --gold-soft-2: #9eeed3;
+  --sand: #c8f7e7; --ok: #008080; --ok-bg: #e3fbf3; --info: #2f5f86; --info-bg: #e8f1f9;
+  --ring: 0 0 0 3px rgba(70,130,180,.3);
+  --sb-active: #e4eef7;
+}
+.btn.primary { box-shadow: 0 1px 2px rgba(70,130,180,.3); }
+.fund-chip { color: var(--gold-ink); background: var(--sand); }
+.side-nav a.active { color: var(--primary-2); }
+.side-nav a.active .nav-ic { color: var(--primary); }
+.side .count, .side-nav a.active .count { background: var(--gold); }
+.tab-bar .tab.on { color: var(--primary-2); box-shadow: inset 0 2px 0 var(--primary); }
+.tabs button.active { color: var(--primary-2); box-shadow: inset 0 2px 0 var(--primary), 0 1px 0 #fff; }
+.tab-bar .tab-count { background: var(--gold); }

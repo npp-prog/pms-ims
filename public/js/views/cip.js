@@ -15,7 +15,7 @@ const cipAccountRows = PPE_ACCOUNTS.filter(a => CIP_ACCOUNTS.includes(a[1]));
 /* ---------------- projects ---------------- */
 export function list(main) {
   const rows = S.d.cip.filter(p => p.fund === S.fund);
-  main.innerHTML = `<div class="page-head"><div><h1>Construction in Progress</h1><p>Projects under construction in the ${esc(fundName(S.fund))}, with every contractor billing and its SWA. A project stays in its CIP account (and in the Trial Balance comparison) until it is completed and transferred to PPE.</p></div>
+  main.innerHTML = `<div class="page-head"><div><h1>Construction in Progress</h1></div>
     <div class="btn-row">${can("manageCip") ? `<button class="btn primary" id="new">New project</button>` : ""}<button class="btn" id="csv">CSV</button><button class="btn" id="cards">Print ledger cards</button></div></div><div class="card" id="t"></div>`;
   const t = renderTable($("#t", main), {
     id: "cip", rows, pageSize: 50, defaultSort: 0,
@@ -175,7 +175,7 @@ function completeModal(p) {
 /* ---------------- SWA ---------------- */
 export function swaList(main) {
   const rows = S.d.swa.filter(s => s.fund === S.fund);
-  main.innerHTML = `<div class="page-head"><div><h1>Statements of Work Accomplished</h1><p>SWAs in the ${esc(fundName(S.fund))}. Accounting matches each SWA to the CIP billing it supports; a matched SWA is locked until the billing releases it.</p></div>
+  main.innerHTML = `<div class="page-head"><div><h1>Statements of Work Accomplished</h1></div>
     <div class="btn-row">${can("encodeSwa") ? `<button class="btn primary" id="new">New SWA</button>` : ""}<button class="btn" id="csv">CSV</button></div></div><div class="card" id="t"></div>`;
   const t = renderTable($("#t", main), {
     id: "swa", rows, pageSize: 50, defaultSort: 0, defaultDir: -1,

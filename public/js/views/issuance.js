@@ -28,7 +28,7 @@ const left = (a, cat) => (a.lines || []).filter(l => l.category === cat && remai
 export function queue(main, [airId]) {
   if (airId) return issuePanel(main, airId);
   const rows = fundAirs().filter(a => a.status === "approved");
-  main.innerHTML = `<div class="page-head"><div><h1>For Issuance</h1><p>Approved AIRs in the ${esc(fundName(S.fund))} with items not yet covered by a PAR, ICS or RIS.</p></div></div><div class="card" id="t"></div>`;
+  main.innerHTML = `<div class="page-head"><div><h1>For Issuance</h1></div></div><div class="card" id="t"></div>`;
   renderTable($("#t", main), {
     id: "issue", rows, pageSize: 30, defaultSort: 0,
     searchText: a => `${a.airNo} ${a.supplier} ${a.office} ${a.endUserName}`,
@@ -159,8 +159,7 @@ function issuePanel(main, airId) {
 export function list(main) {
   const enduser = role() === "enduser";
   const rows = enduser ? S.d.docs : fundDocs();
-  main.innerHTML = `<div class="page-head"><div><h1>${enduser ? "PAR / ICS / RIS for My Office" : "PAR / ICS / RIS"}</h1>
-      <p>${enduser ? "Property and supplies issued from your AIRs or to your office. Property on a PAR or ICS stays under its receiver's accountability until returned or transferred." : `Documents issued by the GSO in the ${esc(fundName(S.fund))}, and whether Accounting has posted them.`}</p></div>
+  main.innerHTML = `<div class="page-head"><div><h1>${enduser ? "PAR / ICS / RIS for My Office" : "PAR / ICS / RIS"}</h1></div>
       <button class="btn" id="csv">Download CSV</button></div><div class="card" id="t"></div>`;
   const t = renderTable($("#t", main), {
     id: "docs-" + role(), rows, pageSize: 30, defaultSort: 1, defaultDir: -1,

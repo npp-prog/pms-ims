@@ -10,7 +10,7 @@ import { ROLE_NAMES } from "../core/catalog.js";
 const st = { tab: "assets", fund: "GF", baseline: "2025-12", asOf: "", parsed: null, file: "", accountMap: {} };
 
 export function importPage(main) {
-  main.innerHTML = `<div class="page-head"><div><h1>Data Import</h1><p>One-time transfer of your existing records into this system. Nothing is saved until you review the preview and click Import.</p></div></div>
+  main.innerHTML = `<div class="page-head"><div><h1>Data Import</h1></div></div>
     <div class="tabs">${[["assets", "Property from PMS"], ["parics", "Pending PAR / ICS from PMS"], ["cip", "CIP from PMS"], ["swa", "SWA (bulk upload)"], ["stock", "Supplies from IMS"], ["users", "Users from PMS"]].map(([k, l]) => `<button data-t="${k}" class="${st.tab === k ? "active" : ""}">${l}</button>`).join("")}</div>
     ${st.tab === "users" ? `<div id="users"></div>` : `<div class="card" data-nodirty>
       ${st.tab === "assets" ? `<p class="small">Use the <b>PMS Asset Register → Export CSV</b> file (one per fund, or one with a Fund column), the PMS <code>data/seed_assets.json</code> file, or the template. PPE and semi-expendable items are recognised by their account. Items marked <i>retired</i> come in as disposed, so they stay in the history but not in the totals.</p>
@@ -223,7 +223,7 @@ function usersImport(el) {
   const invited = new Map(S.d.invites.map(i => [i.email, i]));
   const state = r => { const u = known.get(r.email); return u ? (u.status === "active" ? ["Already active here", "b-ok"] : ["Registered here — will be approved", "b-info"]) : invited.has(r.email) ? (invited.get(r.email).acceptedUid ? ["Signed in already", "b-ok"] : ["Invited — will be updated", "b-gold"]) : ["New — invited", ""]; };
   el.innerHTML = `<div class="card" data-nodirty>
-      <p class="small">Brings the people who use PMS into PIM with a role and an office. Load any of these (several at once is fine — they are merged by email):</p>
+      <p class="small">Brings the people who use PMS into PIMS with a role and an office. Load any of these (several at once is fine — they are merged by email):</p>
       <ul class="small" style="margin-top:0">
         <li><b>The PMS backup</b> <code>firestore-export.json</code> (the PMS daily backup — it holds <code>user_roles</code>: who is approved, Admin, and which tabs each person can edit).</li>
         <li><b>The PMS sign-in accounts</b>, exported by the Firebase project owner with <code>firebase auth:export pms-users.json --project mgo-candoni-ppe</code> — this also includes PMS email/password accounts that have no role record.</li>

@@ -22,7 +22,7 @@ export function depreciation(main) {
     ? `Posting is on hold: enter the ${esc(gate.required)} Trial Balance in <a href="#/reconciliation">Reconciliation</a> first — the register's PPE cost must tie out to the month before.`
     : `Posting is on hold: ${gate.flagged.length} PPE cost account(s) don't tie out to the ${esc(gate.required)} Trial Balance (${gate.flagged.map(r => esc(r.code)).join(", ")}). Fix them in <a href="#/reconciliation">Reconciliation</a> first.`;
   const canPost = can("post") && !posted && !err && preview.rows.length;
-  main.innerHTML = `<div class="page-head"><div><h1>Depreciation</h1><p>Straight-line, monthly, as in PMS: (cost − residual value) ÷ useful life, starting the month after acquisition (or after the imported balance) and stopping at the residual value. Periods are posted in order.</p></div></div>
+  main.innerHTML = `<div class="page-head"><div><h1>Depreciation</h1></div></div>
     <div class="card"><div class="table-tools" data-nodirty>
       <div><label>Period</label><input type="month" id="per" value="${period}"></div>
       <div class="grow small muted" style="align-self:center">${esc(fundName(S.fund))} · last posted: <b>${esc(last || "none yet")}</b>${last ? ` · next: <b>${esc(addMonths(last, 1))}</b>` : ""}</div>
@@ -78,7 +78,7 @@ export function reconciliation(main) {
   // accumulated depreciation is complete up to the later of the last posted month and the imported PMS balance
   const covered = [last, ...S.d.assets.filter(a => a.fund === S.fund && a.depBaseline?.period).map(a => a.depBaseline.period)].filter(Boolean).sort().at(-1) || null;
   const deprBehind = S.d.assets.some(a => a.fund === S.fund && a.itemType === "ppe") && (!covered || covered < period);
-  main.innerHTML = `<div class="page-head"><div><h1>Trial Balance Reconciliation</h1><p>Compares the register at the end of the month — PPE cost and accumulated depreciation, semi-expendable cost, Construction in Progress, supplies on hand — with the Trial Balance, account by account. Differences under ₱1 are treated as rounding.</p></div></div>
+  main.innerHTML = `<div class="page-head"><div><h1>Trial Balance Reconciliation</h1></div></div>
     <div class="card"><div class="table-tools" data-nodirty><div><label>As of the end of</label><input type="month" id="per" value="${period}"></div>
       <div class="grow small muted" style="align-self:center">${esc(fundName(S.fund))} · ${tb ? `Trial Balance saved ${fmtDateTime(tb.enteredAt)} by ${esc(tb.enteredBy?.name)} (${esc(tb.source)})` : "No Trial Balance saved for this month yet"}</div>
       <div class="btn-row" style="align-self:flex-end"><button class="btn" id="csv">CSV</button><button class="btn" id="pr">Print</button></div></div>

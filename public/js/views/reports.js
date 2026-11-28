@@ -13,7 +13,7 @@ const st = { tab: "rsmi", from: manilaToday().slice(0, 8) + "01", to: manilaToda
 const monthName = p => new Date(`${p}-01T00:00:00`).toLocaleDateString("en-PH", { month: "long", year: "numeric" });
 
 export function reports(main) {
-  main.innerHTML = `<div class="page-head"><div><h1>Reports</h1><p>${esc(fundName(S.fund))}. The GSO puts the RIS not yet posted on an RSMI, and Accounting posts the RSMI; for the other reports choose the period. Then print or download.</p></div></div>
+  main.innerHTML = `<div class="page-head"><div><h1>Reports</h1></div></div>
     <div class="tabs">${[["rsmi", "RSMI"], ["accounts", "Summary by Account"], ["monitor", "AIR Monitoring"], ["parmon", "PAR Monitoring"], ["icsmon", "ICS Monitoring"], ["carmon", "CAR Monitoring"], ["accountability", "Accountability"], ["disposed", "Disposed / Retired"]].map(([k, l]) => `<button data-t="${k}" class="${st.tab === k ? "active" : ""}">${l}</button>`).join("")}</div>
     <div class="card"><div class="table-tools" data-nodirty ${["accountability", "disposed"].includes(st.tab) ? "hidden" : ""}>
       <div ${st.tab === "rsmi" ? "hidden" : ""}><label>From</label><input type="date" id="from" value="${st.from}"></div><div ${st.tab === "rsmi" ? "hidden" : ""}><label>To</label><input type="date" id="to" value="${st.to}"></div>

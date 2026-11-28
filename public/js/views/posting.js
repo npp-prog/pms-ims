@@ -42,7 +42,7 @@ const chip = i => `<span class="badge ${i.kind === "air" ? "b-gold" : "b-warn"}"
 
 export function queue(main) {
   const rows = queueRows();
-  main.innerHTML = `<div class="page-head"><div><h1>For Posting</h1><p>What Accounting has not yet posted in the ${esc(fundName(S.fund))}. Posting an <b>AIR</b> also posts its PAR and ICS, under one JEV; documents issued later from an AIR already posted appear here to be posted the same way. <b>RIS</b> are posted with their <b>RSMI</b>, once the GSO puts them on one (Reports → RSMI). Select several rows to post them together.</p></div>
+  main.innerHTML = `<div class="page-head"><div><h1>For Posting</h1></div>
     <button class="btn primary" id="bulk" disabled>Post selected</button></div><div class="card" id="t"></div>`;
   const sel = new Set();
   renderTable($("#t", main), {
@@ -127,7 +127,7 @@ function postRows(rows) {
 export function status(main) {
   const airs = fundAirs().filter(a => ["approved", "issued"].includes(a.status));
   const rows = airs.map(a => ({ a, s: postingSummary(a, docsOfAir(a.id)) }));
-  main.innerHTML = `<div class="page-head"><div><h1>Posting Status</h1><p>For every approved AIR in the ${esc(fundName(S.fund))}: whether the items received, and the PAR / ICS / RIS issued for them, are posted in the registry.</p></div>
+  main.innerHTML = `<div class="page-head"><div><h1>Posting Status</h1></div>
     <button class="btn" id="csv">Download CSV</button></div><div class="card" id="t"></div>`;
   const t = renderTable($("#t", main), {
     id: "posted", rows, pageSize: 30, defaultSort: 0, defaultDir: -1,

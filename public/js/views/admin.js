@@ -16,7 +16,7 @@ const ROLE_HELP = {
 
 export function users(main) {
   const rows = [...S.d.users].sort((a, b) => (a.status === "pending" ? -1 : 0) - (b.status === "pending" ? -1 : 0) || String(a.displayName).localeCompare(String(b.displayName)));
-  main.innerHTML = `<div class="page-head"><div><h1>Users &amp; Roles</h1><p>Approve new registrations and assign each person one role. ${isSuper() ? "" : "Only the Super Administrator can assign or change administrators."}</p></div></div>
+  main.innerHTML = `<div class="page-head"><div><h1>Users &amp; Roles</h1></div></div>
     <div class="card"><dl class="kv">${ROLES.map(r => `<dt>${esc(ROLE_NAMES[r])}</dt><dd class="small">${esc(ROLE_HELP[r])}</dd>`).join("")}</dl></div>
     <div class="card" id="t"></div>`;
   renderTable($("#t", main), {
@@ -62,7 +62,7 @@ function editUser(u) {
 export function settingsPage(main) {
   const s = settings(), sg = s.signatories;
   const f = (name, label, value, type = "text") => `<div><label>${esc(label)}</label><input type="${type}" name="${name}" value="${esc(value)}"></div>`;
-  main.innerHTML = `<div class="page-head"><div><h1>Settings</h1><p>Used on printed forms and as defaults when encoding.</p></div></div>
+  main.innerHTML = `<div class="page-head"><div><h1>Settings</h1></div></div>
     <form id="sf" class="card grid g2">
       <fieldset class="spanall"><legend>Entity</legend><div class="grid g2">${f("entityName", "Entity name", s.entityName)}${f("address", "Address", s.address)}</div></fieldset>
       <fieldset class="spanall"><legend>Offices / departments</legend><label>One per line — offered when End-Users register and encode AIRs</label><textarea name="offices" rows="8">${esc(s.offices.join("\n"))}</textarea><div class="btn-row" style="margin-top:.4rem"><button type="button" class="btn sm" id="renoff">Rename office</button><span class="xs muted" style="align-self:center">Changes the name here and on every user, document and property item that carries it.</span></div></fieldset>
@@ -143,7 +143,7 @@ export function settingsPage(main) {
 settingsPage.deps = [];
 
 export function audit(main) {
-  main.innerHTML = `<div class="page-head"><div><h1>Audit Trail</h1><p>The latest 300 actions. Entries can't be edited or deleted.</p></div></div><div class="card" id="t"></div>`;
+  main.innerHTML = `<div class="page-head"><div><h1>Audit Trail</h1></div></div><div class="card" id="t"></div>`;
   renderTable($("#t", main), {
     id: "audit", rows: S.d.audit, pageSize: 50,
     searchText: a => `${a.by} ${a.email} ${a.action} ${a.targetType} ${a.targetId} ${JSON.stringify(a.details || {})}`,

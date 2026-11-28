@@ -13,6 +13,11 @@ export function setFund(f) { S.fund = f; try { localStorage.setItem("pmsims.fund
 const subs = new Map();      // key -> unsubscribe
 const watchers = new Set();  // (key) => void
 
+/** True while a listener the page uses is started but has not delivered its first data yet. */
+export function waitingFor(deps = []) {
+  const keys = deps.includes("*") ? [...subs.keys()].filter(k => k.startsWith("r:")) : deps;
+  return keys.some(k => subs.has(k) && !S.ready.has(k));
+}
 export function onChange(fn) { watchers.add(fn); return () => watchers.delete(fn); }
 function emit(key) { S.ready.add(key); watchers.forEach(fn => { try { fn(key); } catch (e) { console.error(e); } }); }
 

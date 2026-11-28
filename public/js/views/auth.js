@@ -3,7 +3,7 @@ import {
   auth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signInWithEmailAndPassword, createUserWithEmailAndPassword,
   sendPasswordResetEmail, sendEmailVerification, signOut, authError, db, doc, getDoc
 } from "../fb.js";
-import { $, esc, toast, busy, fmtDate, officeSelect } from "../ui.js";
+import { $, esc, toast, busy, fmtDate, officeSelect, lineSkeleton } from "../ui.js";
 import { register, claimSuperadmin, isBootstrapEmail, myInvite, acceptInvite } from "../data.js";
 import { ROLE_NAMES, accountName, fundName } from "../core/catalog.js";
 import { settings } from "../state.js";
@@ -32,7 +32,7 @@ export function renderSetupNeeded(root) {
  * onSignIn shows the sign-in screen; once signed in, the same link opens the full record.
  */
 export async function renderPublicTag(root, id, onSignIn) {
-  root.innerHTML = `<div class="center-screen"><div class="loading">Loading the property tag…</div></div>`;
+  root.innerHTML = `<div class="center-screen"><div class="card skel-tagcard">${lineSkeleton(4)}</div></div>`;
   let a = null, denied = false;
   try { const snap = await getDoc(doc(db, "assets", id)); a = snap.exists() ? snap.data() : null; } catch (e) { denied = e?.code === "permission-denied"; }
   const row = (k, v) => v ? `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>` : "";

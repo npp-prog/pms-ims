@@ -214,3 +214,18 @@ export function officeSelect(name, value, offices, { required = false, blank = "
   const list = value && !offices.includes(value) ? [[value, `${value} (not in the list)`], ...offices] : offices;
   return `<select name="${esc(name)}" ${required ? "required" : ""}>${opts(list, value || "", blank)}</select>`;
 }
+
+/* ---------- Skeleton loading (the user's choice): grey blocks in the shape of what is coming, with a soft shimmer ---------- */
+/** The whole app while it starts or the account loads: sidebar, top bar, tabs and a page. */
+export function shellSkeleton(label = "Loading PIMS…") {
+  return `<div class="skel-shell" aria-busy="true"><span class="sr-only">${esc(label)}</span><div class="skel-side"><div class="skel-brand"><span class="skel sq"></span><span class="skel w60"></span></div><span class="skel bar"></span><span class="skel item"></span><span class="skel item"></span><span class="skel item"></span><span class="skel item"></span><span class="skel item"></span><span class="skel item"></span><span class="skel item"></span><span class="skel item"></span></div><div class="skel-body"><div class="skel-top"><span class="skel w30"></span><span class="skel pill"></span></div><div class="skel-tabs"><span class="skel tab"></span><span class="skel tab"></span><span class="skel tab"></span></div><div class="skel-main"><span class="skel title"></span><div class="skel-card"><span class="skel w100"></span><span class="skel w90"></span><span class="skel w95"></span><span class="skel w80"></span><span class="skel w90"></span><span class="skel w70"></span></div></div></div></div>`;
+}
+/** A page whose records are still arriving: its title, a filter row and a table. */
+export function pageSkeleton() {
+  const row = w => `<div class="skel-row"><span class="skel w15"></span><span class="skel ${w}"></span><span class="skel w15"></span><span class="skel w10"></span></div>`;
+  return `<div aria-busy="true"><span class="sr-only">Loading…</span><div class="page-head"><span class="skel title"></span><span class="skel bt"></span></div>
+    <div class="card"><div class="skel-filters"><span class="skel field"></span><span class="skel field"></span><span class="skel field"></span></div>
+    ${["w40", "w30", "w45", "w35", "w40", "w25", "w35", "w30"].map(row).join("")}</div></div>`;
+}
+/** A few lines of text still loading (inside a card). */
+export const lineSkeleton = (n = 3) => `<div aria-busy="true"><span class="sr-only">Loading…</span>${Array.from({ length: n }, (_, i) => `<span class="skel ${["w90", "w70", "w80", "w60"][i % 4]}"></span>`).join("")}</div>`;

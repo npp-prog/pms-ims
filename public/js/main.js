@@ -1,7 +1,7 @@
 // App entry: sign-in lifecycle, account/role, shell (collapsible sidebar + header), navigation and routing.
 import { auth, onAuthStateChanged, signOut, getRedirectResult, authError, CONFIGURED } from "./fb.js";
-import { S, startAccount, startRole, stop, onChange, can, isAdmin, role, setFund, emptyData } from "./state.js";
-import { $, esc, toast, avatar, closeModals, opts } from "./ui.js";
+import { S, startAccount, startRole, stop, onChange, can, isAdmin, role, setFund, emptyData, waitingFor } from "./state.js";
+import { $, esc, toast, avatar, closeModals, opts, shellSkeleton, pageSkeleton } from "./ui.js";
 import { FUNDS, ROLE_NAMES } from "./core/catalog.js";
 import * as Auth from "./views/auth.js";
 import * as Home from "./views/home.js";
@@ -73,7 +73,7 @@ else {
     Object.assign(S, { user, account: undefined, settings: null, d: emptyData() });
     S.ready.clear(); screen = ""; activeRole = null;
     if (!user) { wantLogin = false; signedOut(); return; }
-    $("#app").innerHTML = `<div class="center-screen"><div class="loading">Loading your account…</div></div>`;
+    $("#app").innerHTML = shellSkeleton("Loading your account…");
     startAccount(user.uid);
   });
 }
@@ -224,7 +224,7 @@ window.addEventListener("app:clean", () => { dirty = false; $("#refresh-bar")?.r
 function route() {
   const { name, params } = parseHash();
   const view = (ROUTES[name] || ROUTES.home)() || ROUTES.home();
-  current = { view, params, name, deps: view.deps || ["*"] };
+  current = { view, params, name, deps: view.deps || ["*"], at: Date.now() };
   dirty = false;
   closeModals();
   document.body.classList.remove("nav-open");
@@ -247,6 +247,12 @@ function scheduleRender() {
 
 async function renderCurrent() {
   const main = $("#main"); if (!main || !current) return;
+  // its records still arriving: a skeleton of the page (at most 10 seconds, then the page as it is)
+  if (waitingFor(current.deps) && Date.now() - current.at < 10000) {
+    if (!main.querySelector("[aria-busy]")) main.innerHTML = pageSkeleton();
+    const c = current; setTimeout(() => { if (current === c) renderCurrent(); }, 10000 - (Date.now() - c.at));
+    return;
+  }
   try { await current.view(main, current.params); }
   catch (e) { console.error(e); main.innerHTML = `<div class="notice bad">This page could not be displayed: ${esc(e.message)}</div>`; }
 }

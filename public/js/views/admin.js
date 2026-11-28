@@ -1,7 +1,7 @@
 // Administration: users and roles, settings, audit trail — and every user's own profile.
 import { auth, updatePassword, EmailAuthProvider, reauthenticateWithCredential, authError, db, doc, getDoc } from "../fb.js";
 import { S, isSuper, settings } from "../state.js";
-import { $, $$, esc, busy, toast, fmtDate, fmtDateTime, opts, renderTable, openModal, userBadge, avatar, confirmBox } from "../ui.js";
+import { $, $$, esc, busy, toast, fmtDate, fmtDateTime, opts, renderTable, openModal, userBadge, avatar, confirmBox, lineSkeleton } from "../ui.js";
 import { ROLES, ROLE_NAMES, FUNDS, ACCOUNTS_BY_CATEGORY, STANDARD_CHART, ACCOUNT_KINDS, DEP_EXPENSE_NAMES, applyChartOfAccounts, checkChartAccount } from "../core/catalog.js";
 import { NUMBERED_DOCS, NUMBER_RESETS, numberingFor, seriesKey, formatDocNo, checkNumbering } from "../core/logic.js";
 import { setUserAccess, saveSettings, updateProfile, setNextNumber, rebuildItemList, clearRecords, renameOffice } from "../data.js";
@@ -325,7 +325,7 @@ function numberingCard(el) {
   };
   const drawNext = async () => {
     const fund = $("#nfund", el).value, date = $("#ndate", el).value || today(), box = $("#next", el);
-    box.innerHTML = `<div class="loading">Reading counters…</div>`;
+    box.innerHTML = lineSkeleton(4);
     const rows = [];
     for (const [t, cls, label] of SERIES) {
       const c = numberingFor(S.settings, t);

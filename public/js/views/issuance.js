@@ -2,7 +2,7 @@
 import { S, can, role, settings, fundAirs, fundDocs, airById, docById, activeUsers } from "../state.js";
 import {
   $, $$, esc, toast, busy, money, num, qty, fmtDate, fmtDateTime, manilaToday, renderTable, confirmBox,
-  docStatusBadge, downloadCSV, officeSelect
+  docStatusBadge, downloadCSV, officeSelect, actionBar, nextSteps
 } from "../ui.js";
 import { fundName, DOC_TYPES, CATEGORIES, accountName, FUNDS, isDistributionAccount } from "../core/catalog.js";
 import { remainingQty, sxClass, numberingFor, suggestPropertyNos, propertyNoPrefix } from "../core/logic.js";
@@ -76,7 +76,7 @@ function issuePanel(main, airId) {
         <td><b>${esc(l.description)}</b><div class="xs muted">${esc(l.unit)} · ${esc(l.accountCode)} ${esc(accountName(l.accountCode))}${l.stockNo ? ` · Stock No. ${esc(l.stockNo)}` : ""}${t === "ris" ? ` · ${isDistributionAccount(l.accountCode) ? "Distribution" : "Consumption"}` : ""}${t === "ics" ? ` · ${sxClass(l.unitCost, th) === "low" ? "SPLV" : "SPHV"}` : ""}</div></td>
         <td class="right">${num(l.unitCost)}</td><td class="right">${qty(remainingQty(l))}</td>
         <td><input type="number" class="w-xs" data-q min="0" max="${remainingQty(l)}" step="${prop ? 1 : "any"}" value="${remainingQty(l)}"></td>
-        ${prop ? `<td><input class="w-md" data-pn value="${esc(airItemNo(l) || suggested[lines.indexOf(l)] || "")}" placeholder="${esc(propertyNoPrefix(l.accountCode, year))}-0001"></td><td>${t === "par" ? `<input type="number" min="0" step="1" class="w-xs" data-ul value="${esc(Number(String(l.usefulLife || "").replace(/[^\d.]/g, "")) || defaultLife(l.accountCode) || "")}">` : `<input class="w-sm" data-ul value="${esc(l.usefulLife || "")}" placeholder="e.g. 3 years">`}</td>` : `<td><input type="number" class="w-xs" data-rq min="0" step="any" value="${remainingQty(l)}"></td><td><input class="w-md" data-rmk placeholder="e.g. serial no."></td>`}</tr>`).join("")}</tbody></table></div>
+        ${prop ? `<td><input class="w-lg" data-pn value="${esc(airItemNo(l) || suggested[lines.indexOf(l)] || "")}" placeholder="${esc(propertyNoPrefix(l.accountCode, year))}-0001"></td><td>${t === "par" ? `<input type="number" min="0" step="1" class="w-xs" data-ul value="${esc(Number(String(l.usefulLife || "").replace(/[^\d.]/g, "")) || defaultLife(l.accountCode) || "")}">` : `<input class="w-sm" data-ul value="${esc(l.usefulLife || "")}" placeholder="e.g. 3 years">`}</td>` : `<td><input type="number" class="w-xs" data-rq min="0" step="any" value="${remainingQty(l)}"></td><td><input class="w-md" data-rmk placeholder="e.g. serial no."></td>`}</tr>`).join("")}</tbody></table></div>
     <div class="grid g3" style="margin-top:1rem">
       <div><label class="req">Date issued</label><input type="date" name="date" value="${manilaToday()}"></div>
       ${t === "ris" ? `<div><label>RIS date</label><input type="date" name="docDate"><div class="xs muted">When the request was made, if earlier (the RIS No. follows it). Blank: the date issued.</div></div>` : ""}
@@ -194,7 +194,13 @@ export function detail(main, [id]) {
   const t = DOC_TYPES[d.docType];
   main.innerHTML = `<div class="page-head"><div><h1>${esc(t.short)} ${esc(d.number)}</h1><p>${esc(t.label)} · ${esc(fundName(d.fund))} · ${d.fromRegistry ? `from the Inventory Registry — ${[...new Map(d.lines.map(l => [l.airId, l.airNo])).entries()].map(([id, no]) => `<a href="#/airs/${esc(id)}">AIR ${esc(no)}</a>`).join(", ")}` : d.airId ? `from <a href="#/airs/${d.airId}">AIR ${esc(d.airNo)}</a>` : d.origin === "pms" ? "brought over from PMS, where it was still pending (no AIR)" : "for items already in the register"}</p></div>
       <div class="btn-row">${docStatusBadge(d)}</div></div>
-    ${d.status === "cancelled" ? `<div class="notice bad"><b>Cancelled</b> ${fmtDateTime(d.cancel?.at)} by ${esc(d.cancel?.by?.name)} — ${esc(d.cancel?.reason)}</div>` : ""}
+    ${d.status === "cancelled" ? `<div class="notice bad"><b>Cancelled</b> ${fmtDateTime(d.cancel?.at)} by ${esc(d.cancel?.by?.name)} — ${esc(d.cancel?.reason)}</div>`
+      : d.posting?.posted ? "" : (signed => nextSteps(`Next for this ${t.short}`, [
+        [`Issued to ${esc(d.recipient?.name || "the recipient")}`, true],
+        [`<a href="#" data-printlink>Print the ${esc(t.short)}</a> and have it signed`, signed],
+        [`Attach the signed copy below`, signed],
+        [`Accounting posts it (JEV)${d.docType === "ris" ? " through the RSMI" : ` — then the item${d.lines.length === 1 ? " is" : "s are"} in the ${esc(t.registry)}`}`, false]
+      ]))((S.d.attachments || []).some(x => x.target?.id === d.id && /^signed/i.test(x.label || "")))}
     <div class="split"><div>
       <div class="card"><div class="card-head"><h3>Items</h3><span class="small muted">Total ${money(d.total)}</span></div>
         <div class="table-wrap"><table><thead><tr><th>Description</th><th>${d.docType === "ris" ? "Stock No." : d.docType === "par" ? "Property No." : "Item No."}</th><th>Unit</th><th class="right">Qty</th><th class="right">Unit cost</th><th class="right">Amount</th><th>Account</th></tr></thead>
@@ -209,7 +215,7 @@ export function detail(main, [id]) {
         <dt>Issued by</dt><dd>${esc(d.issuedBy?.name || "—")}</dd>
         ${d.purpose ? `<dt>Purpose</dt><dd>${esc(d.purpose)}</dd>` : ""}
         ${d.docType === "ics" ? `<dt>Class</dt><dd>${d.sxClass === "low" ? "Low-Value (SPLV)" : "High-Value (SPHV)"}</dd>` : ""}
-        <dt>Encoded</dt><dd>${fmtDateTime(d.createdAt)} · ${esc(d.createdBy?.name)}</dd>
+        ${d.createdAt || d.createdBy?.name ? `<dt>Encoded</dt><dd>${[d.createdAt ? fmtDateTime(d.createdAt) : "", esc(d.createdBy?.name || "")].filter(Boolean).join(" · ")}</dd>` : ""}
       </dl></div>
       <div class="card"><h3>Accounting</h3>
         ${d.status === "cancelled" ? `<p class="muted">Cancelled documents are not posted.</p>` : d.posting?.posted
@@ -217,7 +223,7 @@ export function detail(main, [id]) {
           : `<p class="muted">Not yet posted by Accounting to the ${esc(t.registry)}.</p>`}
         ${can("post") && d.status !== "cancelled" ? `<a class="btn sm" href="#/posting">Open posting</a>` : ""}</div>
       <div id="dms-status"></div>
-      <div class="btn-row"><button class="btn primary" id="print">Print ${esc(t.short)}</button>${d.status !== "cancelled" ? `<button class="btn" id="dms">Send to DMS</button>` : ""}
+      <div class="btn-row" id="acts"><button class="btn primary" id="print">Print ${esc(t.short)}</button>${d.status !== "cancelled" ? `<button class="btn" id="dms">Send to DMS</button>` : ""}
         ${canRenumber(d) ? `<button class="btn" id="renum">Change number</button>` : ""}
         ${can("issue") && d.status !== "cancelled" && !d.posting?.posted ? `<button class="btn danger" id="cancel">Cancel ${esc(t.short)}</button>` : ""}</div>
       <div id="att" style="margin-top:1rem"></div>
@@ -232,10 +238,12 @@ export function detail(main, [id]) {
     sourceUrl: `https://pms.mgocandoni.com/#/issuances/${d.id}`,
   }, () => [docHtml(d), "portrait"]);
   $("#renum", main) && ($("#renum", main).onclick = e => renumberDialog("doc", d, t.short, d.number, e.target));
+  $("[data-printlink]", main) && ($("[data-printlink]", main).onclick = e => { e.preventDefault(); printForm(docHtml(d)); });
   $("#cancel", main) && ($("#cancel", main).onclick = async e => {
     const v = await confirmBox({ title: `Cancel ${t.short} ${d.number}?`, body: `${d.airId ? "The quantities return to the AIR so they can be issued again." : d.origin === "pms" ? "Its item is cancelled too (it was never posted in the registry)." : "The items stay in the register, without this document."} The number stays used and the document is kept as Cancelled.`, fields: [{ name: "reason", label: "Reason", type: "textarea", required: true }], confirmText: `Cancel ${t.short}`, danger: true });
     if (v) busy(e.target, () => cancelDoc(d.id, v.reason), `${t.short} ${d.number} cancelled.`).catch(() => {});
   });
+  actionBar(main, "#acts", { next: d.status === "cancelled" || d.posting?.posted ? [] : ["#print"], rare: ["#renum", "#cancel"] });
 }
 detail.deps = ["r:docs", "r:attachments"];
 

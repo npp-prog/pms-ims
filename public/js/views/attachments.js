@@ -50,6 +50,8 @@ export function attachmentsCard(el, target, options = {}) {
     // what is being typed here counts as unsaved, so a live update doesn't wipe it; attaching clears it
     busy(e.submitter, async () => { await addAttachment(target, { label: form.label.value, file }, p => { e.submitter.textContent = `Uploading… ${Math.round(p * 100)}%`; }); form.reset(); form.label.value = defaultLabel; window.dispatchEvent(new Event("app:clean")); }, "Attached.").catch(() => {});
   };
+  // choosing the file attaches it (pick the document type first); Attach stays for a second try after an error
+  if (form) form.file.onchange = () => { if (form.file.files[0]) form.requestSubmit(form.querySelector("button[type=submit]")); };
   $$("[data-open]", el).forEach(b => b.onclick = () => {
     const a = list.find(x => x.id === b.closest("li").dataset.id);
     // a link attached earlier (e.g. Google Drive) can't be shown inside the page: it opens in a new tab

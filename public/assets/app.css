@@ -775,3 +775,32 @@ input[type=file]::file-selector-button:hover { background: var(--hover); }
   table.stk td .btn-row > *, table.stk td > div { min-width: 0; }
   table.stk td input[class*="w-"], table.stk td select[class*="w-"], table.stk td textarea[class*="w-"] { width: 100%; }
 }
+
+
+/* ---------- Phase 3: record pages and forms ---------- */
+ul.timeline:empty::before { content: "No history recorded yet."; color: var(--muted); font-size: .9rem; }
+/* one action bar under the title */
+.abar { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; margin: -.4rem 0 1.1rem; }
+.abar-next { font-size: .72rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin-right: .15rem; }
+.abar > .btn { min-height: 38px; }
+.abar details.more { position: relative; }
+.abar details.more > summary { list-style: none; cursor: pointer; min-height: 38px; }
+.abar details.more > summary::-webkit-details-marker { display: none; }
+.abar details.more > summary::after { content: ""; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg) translateY(-2px); margin-left: .5rem; opacity: .7; }
+.abar details.more .menu { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; min-width: 220px; display: grid; gap: 2px; padding: .35rem; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 14px 34px -12px rgba(0,0,0,.28); }
+.abar details.more .menu .btn { justify-content: flex-start; border-color: transparent; box-shadow: none; min-height: 36px; width: 100%; }
+.abar details.more .menu .btn:hover { background: var(--hover); }
+@media (max-width: 600px) {
+  .abar > .btn.primary { flex: 1 1 100%; }
+  .abar > .btn:not(.primary), .abar details.more { flex: 1 1 auto; }
+  .abar details.more > summary { width: 100%; justify-content: center; }
+  .abar details.more .menu { left: auto; right: 0; }
+  .abar-next { flex-basis: 100%; }
+}
+/* what's next, and the Delivery Report's photo / invoice checklist */
+.nextsteps ol { margin: .35rem 0 0; padding-left: 1.4rem; } .nextsteps li { margin: .12rem 0; }
+.nextsteps li.ok { color: var(--ok); } .nextsteps li.ok::marker { content: "✓  "; }
+.drcheck .checks { list-style: none; margin: .35rem 0; padding: 0; display: flex; gap: .4rem 1.2rem; flex-wrap: wrap; }
+.drcheck .checks li::before { content: "✗"; color: var(--bad); font-weight: 700; margin-right: .4rem; }
+.drcheck .checks li.ok::before { content: "✓"; color: var(--ok); }
+.notice.ok { background: var(--ok-bg); border-color: #b9dbdb; color: var(--ink); }

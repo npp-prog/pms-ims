@@ -1,7 +1,7 @@
 // History of Repair: request → GSO pre-repair inspection → job order → GSO post-repair inspection (+ WMR) →
 // Accounting posts → GSO verifies, and the repair joins the item's history.
 import { S, can, role, settings, assetById } from "../state.js";
-import { officeSelect, $, $$, esc, busy, money, num, qty, fmtDate, fmtDateTime, manilaToday, opts, renderTable, confirmBox, downloadCSV } from "../ui.js";
+import { officeSelect, $, $$, esc, busy, money, num, qty, fmtDate, fmtDateTime, manilaToday, opts, renderTable, confirmBox, downloadCSV, actionBar } from "../ui.js";
 import { fundName, FUNDS } from "../core/catalog.js";
 import { REPAIR_STATUS, repairTotal, repairStage } from "../core/assets.js";
 import { saveRepair, deleteRepair, reviewRepair, inspectRepair, setPosting } from "../data.js";
@@ -205,11 +205,11 @@ export function detail(main, [id]) {
         ${r.jobOrderNo ? `<dt>Job order</dt><dd>${esc(r.jobOrderNo)} · ${fmtDate(r.jobOrderDate)}</dd><dt>Supplier</dt><dd>${esc(r.supplier || "—")}</dd>
         <dt>Invoice / PO</dt><dd>${esc(r.invoiceNo || "—")}${r.invoiceDate ? ` · ${fmtDate(r.invoiceDate)}` : ""}</dd>${r.nature ? `<dt>Nature</dt><dd>${esc(r.nature)}</dd>` : ""}` : ""}
         ${r.posting?.posted ? `<dt>Posted</dt><dd>${esc(r.posting.ref)} · ${fmtDate(r.posting.date)}</dd>` : ""}
-        <dt>Requested</dt><dd>${fmtDateTime(r.createdAt)} · ${esc(r.encodedBy?.name)}</dd>
+        <dt>Requested</dt><dd>${[r.createdAt ? fmtDateTime(r.createdAt) : "", esc(r.encodedBy?.name || r.endUser || "")].filter(Boolean).join(" · ") || "Not recorded"}</dd>
         ${st === "verified" ? `<dt>Verified</dt><dd>${esc(r.verifiedBy?.name)} · ${fmtDateTime(r.reviewedAt)}</dd>` : ""}
       </dl>
       <div id="dins-status"></div>
-      <div class="btn-row" style="margin-top:1rem">${r.preInspection || r.postInspection ? `<button class="btn sm" id="pins">Print Inspection Report</button><button class="btn sm" id="dins">Send to DMS</button>` : ""}<button class="btn sm" id="pr">Print History of Repair</button>
+      <div class="btn-row" style="margin-top:1rem" id="acts">${r.preInspection || r.postInspection ? `<button class="btn sm" id="pins">Print Inspection Report</button><button class="btn sm" id="dins">Send to DMS</button>` : ""}<button class="btn sm" id="pr">Print History of Repair</button>
         ${can("post") && st === "posted" ? `<button class="btn sm" id="unpost">Unpost</button>` : ""}
         ${canEdit(r) ? `<a class="btn sm" href="#/repairs/${esc(r.id)}/edit">${st === "preinspected" ? "Record the job order" : st === "returned" ? "Correct and resend" : "Edit"}</a>` : ""}
         ${canEdit(r) && ["requested", "returned"].includes(st) ? `<button class="btn sm danger" id="del">Delete</button>` : ""}</div></div>
@@ -251,6 +251,7 @@ export function detail(main, [id]) {
   });
   const vf = $("#vf", main);
   if (vf) vf.onsubmit = e => { e.preventDefault(); busy(e.submitter, async () => { await reviewRepair(r.id, true, vf.remarks.value.trim(), { name: vf.vName.value.trim(), position: vf.vPos.value.trim() }); clean(); }, "Repair verified and added to the item's history.").catch(() => {}); };
+  actionBar(main, "#acts", { rare: ["#del"] });
 }
 detail.deps = ["r:repairs", "r:assets"];
 

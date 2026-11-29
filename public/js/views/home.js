@@ -1,6 +1,6 @@
 // Dashboard: greeting, KPI cards, "Needs your attention" inbox and recent activity, with the content chosen by role.
 import { S, role, can, isAdmin, fundAirs, fundDocs, fundAssets } from "../state.js";
-import { $, esc, manilaToday, money, fmtDateTime, avatar, airBadge, docStatusBadge } from "../ui.js";
+import { $, esc, manilaToday, money, fmtDateTime, fmtDate, avatar, airBadge, docStatusBadge } from "../ui.js";
 import { fundName, ROLE_NAMES } from "../core/catalog.js";
 import { searchAll } from "../core/cards.js";
 import { counts, postingItems } from "./common.js";
@@ -76,7 +76,7 @@ export function dashboard(main) {
       </div>
       <div>
         <div class="card"><div class="card-head"><h3>Recently issued</h3></div>
-          <ul class="upcoming">${recentDocs.map(d => `<li><span class="when">${fmtDateTime(d.createdAt)}</span><a href="#/issuances/${d.id}">${esc(d.docType.toUpperCase())} ${esc(d.number)}</a> — ${esc(d.recipient?.name || "")} ${docStatusBadge(d)}</li>`).join("") || `<li class="muted">Nothing issued yet.</li>`}</ul></div>
+          <ul class="upcoming">${recentDocs.map(d => `<li><span class="when">${d.createdAt ? fmtDateTime(d.createdAt) : fmtDate(d.date)}</span><a href="#/issuances/${d.id}">${esc(d.docType.toUpperCase())} ${esc(d.number)}</a> — ${esc(d.recipient?.name || "")} ${docStatusBadge(d)}</li>`).join("") || `<li class="muted">Nothing issued yet.</li>`}</ul></div>
       </div>
     </div>
     <div class="kpis strip">${glance.map(([l, v, h, href, ic]) => `<a class="kpi" href="${href}"><span class="top">${esc(l)}${ic}</span><span class="v">${esc(v)}</span><span class="h">${esc(h)}</span></a>`).join("")}</div>`;

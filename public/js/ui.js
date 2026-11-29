@@ -275,3 +275,45 @@ export function labelTables(root = document) {
 }
 let labelTimer = 0;
 new MutationObserver(() => { clearTimeout(labelTimer); labelTimer = setTimeout(() => labelTables(), 60); }).observe(document.documentElement, { childList: true, subtree: true });
+
+/* ---------- One action bar on every record page ---------- */
+/**
+ * Moves a record page's buttons (already wired) into one bar under the title: the next step as the only filled
+ * button, the everyday ones outlined, rare or destructive ones under "More". `from` is the element holding them;
+ * `next` / `rare` are selectors, tried in order (the first present next step wins).
+ */
+export function actionBar(main, from, { next = [], rare = [] } = {}) {
+  const box = typeof from === "string" ? $(from, main) : from;
+  const head = $(".page-head", main);
+  if (!box || !head) return;
+  const all = [...box.querySelectorAll(".btn")].filter(b => !b.closest("details.more"));
+  if (!all.length) return;
+  const nextBtn = next.map(sel => all.find(b => b.matches(sel))).find(Boolean);
+  const rareBtns = all.filter(b => b !== nextBtn && rare.some(sel => b.matches(sel)));
+  const bar = document.createElement("div"); bar.className = "abar"; bar.setAttribute("role", "group"); bar.setAttribute("aria-label", "Actions");
+  if (nextBtn) { bar.insertAdjacentHTML("beforeend", `<span class="abar-next">Next step</span>`); }
+  // the next step first, right after its label; then the others in their own order
+  for (const b of nextBtn ? [nextBtn, ...all.filter(x => x !== nextBtn)] : all) {
+    if (rareBtns.includes(b)) continue;
+    b.classList.remove("sm");
+    if (b === nextBtn) b.classList.add("primary"); else if (!b.classList.contains("danger")) b.classList.remove("primary");
+    bar.appendChild(b);
+  }
+  if (rareBtns.length) {
+    const more = document.createElement("details"); more.className = "more";
+    more.innerHTML = `<summary class="btn">More</summary><div class="menu" role="menu"></div>`;
+    const menu = $(".menu", more);
+    for (const b of rareBtns) { b.classList.remove("sm", "primary"); b.setAttribute("role", "menuitem"); menu.appendChild(b); }
+    menu.addEventListener("click", () => { more.open = false; });
+    document.addEventListener("click", e => { if (!more.contains(e.target)) more.open = false; });
+    more.addEventListener("keydown", e => { if (e.key === "Escape" && more.open) { more.open = false; $("summary", more).focus(); e.stopPropagation(); } });
+    bar.appendChild(more);
+  }
+  head.insertAdjacentElement("afterend", bar);
+  if (!box.querySelector(".btn, a, input, select") && !box.textContent.trim()) box.remove();
+}
+
+/** A short "what's next" checklist: steps as [text, done]. */
+export function nextSteps(title, steps) {
+  return `<div class="notice info nextsteps"><b>${esc(title)}</b><ol>${steps.map(([t, done]) => `<li class="${done ? "ok" : ""}">${done ? `<span class="sr-only">Done: </span>` : ""}${t}</li>`).join("")}</ol></div>`;
+}

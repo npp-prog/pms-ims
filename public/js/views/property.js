@@ -1,7 +1,7 @@
 // Property register: PPE and semi-expendable records, their movements (PTR / ITR, PRS / RRSP, disposals)
 // and each record's property card with its depreciation.
 import { S, can, settings, fundAssets, assetById, activeUsers, inRegistry, awaitingPosting, docById, isAdmin } from "../state.js";
-import { officeSelect, $, $$, esc, busy, toast, money, num, qty, fmtDate, fmtDateTime, manilaToday, opts, renderTable, openModal, confirmBox, downloadCSV } from "../ui.js";
+import { officeSelect, $, $$, esc, busy, toast, money, num, qty, fmtDate, fmtDateTime, manilaToday, opts, renderTable, openModal, confirmBox, downloadCSV, actionBar, nextSteps } from "../ui.js";
 import { fundName, accountName, FUNDS } from "../core/catalog.js";
 import { accumAsOf, isDepreciable, periodOf, monthlyRate, TRANSFER_TYPES, DISPOSAL_MODES, checkMovement, movementDocType, impairmentAsOf, adjustedCostAsOf } from "../core/assets.js";
 import { round2, numberingFor } from "../core/logic.js";
@@ -153,7 +153,7 @@ export function detail(main, [id]) {
   main.innerHTML = `<div class="page-head"><div><h1>${esc(a.description)}</h1><p>${ppe ? "Property No." : "Item No."} ${esc(a.propertyNo || "—")} · ${esc(fundName(a.fund))} · ${ppe ? "PPE" : "Semi-expendable"}</p></div><div class="btn-row">${(registered || a.status === "cancelled" ? statusBadge(a.status) : `<span class="badge b-warn">Awaiting Accounting posting</span>`)}</div></div>
     ${a.matchedTo ? (m => `<div class="notice info"><b>Matched to an item already in the registry.</b> When Accounting posted ${esc(a.source.kind.toUpperCase())} <a href="#/issuances/${esc(a.source.docId)}">${esc(a.source.number)}</a>, this line was matched to <a href="#/assets/${esc(a.matchedTo)}">${esc(m?.propertyNo || m?.description || "the registry item")}</a>, which now carries the ${esc(a.source.kind.toUpperCase())}; this record is set aside so nothing is counted twice.</div>`)(assetById(a.matchedTo)) : ""}
     ${registered ? "" : `<div class="notice warn"><b>Not in the registry yet.</b> This item was issued on ${esc(a.source.kind.toUpperCase())} <a href="#/issuances/${esc(a.source.docId)}">${esc(a.source.number)}</a>${srcDoc?.status === "cancelled" ? ", which was cancelled" : ""}; it enters the ${ppe ? "PPE" : "Semi-Expendable"} Registry once Accounting posts that ${esc(a.source.kind.toUpperCase())}. Until then it can't be transferred, returned, disposed of, revalued or depreciated.</div>`}
-    <div class="card"><div class="btn-row">
+    <div class="card" id="acts-card"><div class="btn-row" id="acts">
       <button class="btn sm" id="lc">Print Ledger Card</button>${isAdmin() && a.status !== "cancelled" ? `<button class="btn sm" id="cardref">Edit card reference</button>` : ""}<button class="btn sm" id="pc">Print Property Card</button><button class="btn sm" id="tag">ID tag (QR)</button>
       ${(gso || acct) && a.status !== "cancelled" ? `<button class="btn sm" id="edit">Correct record</button>` : ""}
       ${gso && onHand ? `<button class="btn sm" data-mv="transfer">Transfer</button>${a.status === "active" ? `<button class="btn sm" data-mv="return">Return to GSO</button>` : ""}<button class="btn sm danger" data-mv="dispose">Dispose</button>` : ""}
@@ -222,6 +222,8 @@ export function detail(main, [id]) {
   on("#le", () => ledgerEntryModal(a));
   on("#rc", () => reclassModal(a));
   on("#ra", () => reactivateModal(a));
+  actionBar(main, "#acts", { rare: ["#cardref", "[data-mv=dispose]", "#rv", "#le", "#rc", "#ra"] });
+  if ($("#acts-card", main) && !$("#acts-card .btn", main)) $("#acts-card", main).remove();
 }
 detail.deps = ["r:assets", "r:docs", "r:depr", "r:repairs", "r:movements", "r:attachments"];
 
@@ -312,8 +314,13 @@ export function movement(main, [id]) {
   const x = S.d.movements.find(m => m.id === id);
   if (!x) { main.innerHTML = `<div class="notice warn">Document not found.</div>`; return; }
   main.innerHTML = `<div class="page-head"><div><h1>${esc(DOC_NAMES[x.docType])} ${esc(x.number)}</h1><p>${fmtDate(x.date)} · ${esc(fundName(x.fund))}</p></div>
-      <div class="btn-row"><button class="btn primary" id="print">Print</button>${x.status !== "cancelled" ? `<button class="btn" id="dms">Send to DMS</button>` : ""}${can("issue") && x.status !== "cancelled" ? `<button class="btn" id="ed">Edit printed details</button>` : ""}${canRenumber(x) ? `<button class="btn" id="renum">Change ${esc(DOC_NAMES[x.docType])} No.</button>` : ""}${can("issue") && x.needsPosting && x.status !== "cancelled" && !x.posting?.posted ? `<button class="btn danger" id="cancel">Cancel</button>` : ""}</div></div>
-    ${x.status === "cancelled" ? `<div class="notice bad">Cancelled — ${esc(x.cancel?.reason)}</div>` : ""}
+      <div class="btn-row" id="acts"><button class="btn primary" id="print">Print</button>${x.status !== "cancelled" ? `<button class="btn" id="dms">Send to DMS</button>` : ""}${can("issue") && x.status !== "cancelled" ? `<button class="btn" id="ed">Edit printed details</button>` : ""}${canRenumber(x) ? `<button class="btn" id="renum">Change ${esc(DOC_NAMES[x.docType])} No.</button>` : ""}${can("issue") && x.needsPosting && x.status !== "cancelled" && !x.posting?.posted ? `<button class="btn danger" id="cancel">Cancel</button>` : ""}</div></div>
+    ${x.status === "cancelled" ? `<div class="notice bad">Cancelled — ${esc(x.cancel?.reason)}</div>`
+      : x.posting?.posted ? "" : (signed => nextSteps(`Next for this ${DOC_NAMES[x.docType]}`, [
+        [`<a href="#" data-printlink>Print the ${esc(DOC_NAMES[x.docType])}</a> and have it signed`, signed],
+        ["Attach the signed copy below", signed],
+        ...(x.needsPosting ? [["Accounting posts it (JEV)", false]] : [])
+      ]))((S.d.attachments || []).some(y => y.target?.id === x.id && /^signed/i.test(y.label || "")))}
     <div id="dms-status"></div>
     <div class="card"><dl class="kv"><dt>From</dt><dd>${esc(x.from?.name || "—")} ${esc(x.from?.office ? "· " + x.from.office : "")}</dd>
       ${x.to ? `<dt>To</dt><dd>${esc(x.to.name)} ${esc(x.to.office ? "· " + x.to.office : "")}</dd>` : ""}
@@ -356,6 +363,8 @@ export function movement(main, [id]) {
     const v = await confirmBox({ title: `Cancel ${DOC_NAMES[x.docType]} ${x.number}?`, body: "The items return to how they were before.", fields: [{ name: "reason", label: "Reason", type: "textarea", required: true }], confirmText: "Cancel it", danger: true });
     if (v) busy(e.target, () => cancelMovement(x.id, v.reason), "Cancelled.").catch(() => {});
   });
+  $("[data-printlink]", main) && ($("[data-printlink]", main).onclick = e => { e.preventDefault(); $("#print", main)?.click(); });
+  actionBar(main, "#acts", { next: x.status === "cancelled" || x.posting?.posted ? [] : ["#print"], rare: ["#renum", "#cancel", "#ed"] });
 }
 movement.deps = ["r:movements", "r:attachments"];
 

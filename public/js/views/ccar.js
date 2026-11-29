@@ -2,7 +2,7 @@
 // the GSO. Made when the GSO inspects an End-User's Delivery Report (its non-inventoriable lines); the GSO can correct it,
 // Accounting posts it. It never enters the inventory or the registries.
 import { S, can, role, settings, airById } from "../state.js";
-import { officeSelect, $, $$, esc, uid, busy, money, num, qty, fmtDate, manilaToday, opts, renderTable, confirmBox, B, downloadCSV } from "../ui.js";
+import { officeSelect, $, $$, esc, uid, busy, money, num, qty, fmtDate, manilaToday, opts, renderTable, confirmBox, B, downloadCSV, actionBar } from "../ui.js";
 import { FUNDS, fundName } from "../core/catalog.js";
 import { CCAR_COMPONENTS, ccarLines, ccarTotals, validateCcar } from "../core/logic.js";
 import { saveCcar, cancelCcar, setPosting, markCarRepairLines } from "../data.js";
@@ -167,7 +167,7 @@ export function detail(main, [id]) {
           <dt>Accounting</dt><dd>${c.posting?.posted ? `Posted ${fmtDate(c.posting.date)} · ${esc(c.posting.ref)}` : c.status === "cancelled" ? "—" : "Not yet posted"}</dd>
           <dt>Prepared by</dt><dd>${esc(c.encodedBy?.name || "")}</dd></dl>
         <div id="dms-status"></div>
-        <div class="btn-row" style="margin-top:1rem">
+        <div class="btn-row" style="margin-top:1rem" id="acts">
           <button class="btn sm" id="print">Print CAR</button>${c.status !== "cancelled" ? `<button class="btn sm primary" id="dms">Send to DMS</button>` : ""}
           ${canRenumber(c) && c.status === "accepted" ? `<button class="btn sm" id="renum">Change CAR No.</button>` : ""}
           ${can("issue") && open ? `<a class="btn sm" href="#/car/${c.id}/edit">Edit</a>${!c.fromAirId || air?.status === "ccar" ? `<button class="btn sm danger" id="cx">Cancel CAR</button>` : ""}` : ""}
@@ -204,5 +204,6 @@ export function detail(main, [id]) {
     if (await confirmBox({ title: `Unpost CAR ${c.number}?`, body: "Use this only to correct a posting made in error.", confirmText: "Unpost", danger: true }))
       busy(e.target, () => setPosting("ccar", c.id, null), "Posting removed.").catch(() => {});
   });
+  actionBar(main, "#acts", { next: ["a[href='#/posting']"], rare: ["#renum", "#cx", "#un"] });
 }
 detail.deps = ["r:ccars", "r:airs", "r:attachments", "r:repairs"];

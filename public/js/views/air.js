@@ -2,7 +2,7 @@
 import { S, can, role, settings, fundAirs, airById, docsOfAir } from "../state.js";
 import {
   officeSelect, $, esc, uid, toast, busy, money, num, qty, fmtDate, fmtDateTime, manilaToday, opts, accountOpts, datalist,
-  renderTable, confirmBox, openModal, airBadge, catBadge, docStatusBadge, postBadge, downloadCSV
+  renderTable, confirmBox, openModal, airBadge, catBadge, docStatusBadge, postBadge, downloadCSV, actionBar
 } from "../ui.js";
 import { FUNDS, fundName, CATEGORIES, ACCOUNTS_BY_CATEGORY, accountName } from "../core/catalog.js";
 import { numberingFor, buildItemCatalog, findItem, AIR_STATUS, suggestCategory, lineAmount, linesTotal, remainingQty, postingSummary, stockCards, validateAir, suggestStockNo } from "../core/logic.js";
@@ -174,12 +174,19 @@ export function form(main, [id]) {
   const collect = () => ({ ...Object.fromEntries(new FormData($("#af", main)).entries()), ...(a?.airNo ? { fund: a.fund } : {}), lines: lines.filter(l => String(l.description || "").trim() || Number(l.unitCost)) });
   const save = (btn, submit) => {
     const data = collect();
-    $("#msg", main).textContent = "";
-    if (submit) { const errs = validateAir({ ...data, lines: data.lines.map(l => ({ ...l, qty: Number(l.qty), unitCost: l.unitCost === "" ? "" : Number(l.unitCost) })) }); if (errs.length) { $("#msg", main).textContent = errs[0]; return; } }
+    const msg = $("#msg", main);
+    msg.textContent = ""; msg.setAttribute("role", "alert");
+    // every problem at once, listed under the form (it stays until the form is saved)
+    const show = errs => { msg.innerHTML = errs.length === 1 ? esc(errs[0]) : `<b>Please fix these ${errs.length} things:</b><ul>${errs.map(x => `<li>${esc(x)}</li>`).join("")}</ul>`; msg.scrollIntoView({ block: "center", behavior: "smooth" }); };
+    const errs = submit ? validateAir({ ...data, lines: data.lines.map(l => ({ ...l, qty: Number(l.qty), unitCost: l.unitCost === "" ? "" : Number(l.unitCost) })) })
+      : [!String(data.supplier || "").trim() && "Enter the supplier.", !data.lines.some(l => String(l.description || "").trim()) && "Add at least one item (its description)."].filter(Boolean);
+    if (errs.length) return show(errs);
     busy(btn, async () => {
-      const newId = await saveAir(a?.id, data, submit);
-      clean(); toast(submit ? "Delivery Report submitted to the GSO for inspection." : "Draft saved.", "ok");
-      location.hash = `#/airs/${newId}`;
+      try {
+        const newId = await saveAir(a?.id, data, submit);
+        clean(); toast(submit ? "Delivery Report submitted to the GSO for inspection." : "Draft saved.", "ok");
+        location.hash = `#/airs/${newId}`;
+      } catch (e) { show([e.message]); throw e; }
     }).catch(() => {});
   };
   $("#af", main).onsubmit = e => { e.preventDefault(); if (missing.length) return save($("#draft", main), false); save(e.submitter || $("[type=submit]", main), true); };
@@ -204,7 +211,7 @@ export function detail(main, [id]) {
     ["Encoded", a.status !== "draft" ? "done" : "now", a.endUserName],
     ["GSO inspection", a.status === "returned" ? "bad" : issuedStage ? "done" : a.status === "submitted" ? "now" : "", a.status === "returned" ? "Returned" : a.inspection?.inspectorName || ""],
     ["Issuance", a.status === "issued" ? "done" : a.status === "approved" ? "now" : "", `${docs.filter(d => d.status !== "cancelled").length} document(s)`],
-    ["Accounting posting", ps.state === "posted" ? "done" : issuedStage && ps.total ? "now" : "", `${ps.posted} of ${ps.total} posted`]
+    ["Accounting posting", ps.state === "posted" ? "done" : (a.status === "issued" || ps.posted) && ps.total ? "now" : "", issuedStage && ps.total ? `${ps.posted} of ${ps.total} posted` : ""]
   ];
   main.innerHTML = `<div class="page-head"><div><h1>${a.airNo ? `AIR ${esc(a.airNo)}` : a.status === "ccar" ? "Delivery Report — non-inventoriable" : `Delivery Report${a.status === "draft" ? " (draft)" : ""}`}</h1><p>${esc(fundName(a.fund))} · ${esc(a.office)} · encoded by ${esc(a.endUserName)}</p></div>
       <div class="btn-row">${airBadge(a.status)} ${issuedStage ? postBadge(ps.state) : ""}</div></div>
@@ -240,16 +247,18 @@ export function detail(main, [id]) {
         <div class="btn-row" style="margin-top:1rem" id="acts">
           ${a.airNo ? `<button class="btn sm" id="print">Print AIR</button><button class="btn sm primary" id="dms">Send to DMS</button>` : ""}${a.ccarId ? `<a class="btn sm" href="#/car/${esc(a.ccarId)}">Open CAR ${esc(a.ccarNo)}</a>` : ""}
           ${a.airNo && canRenumber(a) ? `<button class="btn sm" id="renum">Change AIR No.</button>` : ""}
-          ${toSubmit ? `<a class="btn sm${missing.length ? " primary" : ""}" href="#/airs/${a.id}/edit">${a.status === "returned" ? "Correct and resubmit" : "Edit / submit"}</a>` : ""}
+          ${toSubmit ? `<a class="btn sm" id="editdr" href="#/airs/${a.id}/edit">${a.status === "returned" ? "Correct" : "Edit"}</a>` : ""}
           ${owner && a.status === "draft" ? `<button class="btn sm danger" id="deld">Delete draft</button>` : ""}
-          ${toSubmit && !missing.length ? `<button class="btn sm primary" id="sub">${a.status === "returned" ? "Resubmit to GSO" : "Submit to GSO"}</button>` : ""}
+          ${toSubmit ? `<button class="btn sm primary" id="sub" ${missing.length ? `disabled aria-describedby="drcheck"` : ""}>${a.status === "returned" ? "Resubmit to GSO" : "Submit to GSO"}</button>` : ""}
           ${can("inspectAir") && a.status === "submitted" ? `<button class="btn sm primary" id="approve">Inspect &amp; approve</button><button class="btn sm danger" id="ret">Return to End-User</button>` : ""}
           ${can("issue") && a.status === "approved" ? `<a class="btn sm primary" href="#/issue/${a.id}">Issue PAR / ICS / RIS</a>` : ""}
           ${can("issue") && ["approved", "issued"].includes(a.status) && !a.posting?.posted && !docs.some(d => d.status !== "cancelled" && d.posting?.posted) ? `<button class="btn sm" id="fundair">Change fund</button>` : ""}
           ${can("issue") && a.status === "approved" && !a.posting?.posted && !docs.some(d => d.status !== "cancelled") ? `<button class="btn sm" id="fixair">Correct AIR</button><button class="btn sm danger" id="cxair">Cancel AIR</button>` : ""}
           ${can("post") && issuedStage ? `<a class="btn sm" href="#/posting">Go to posting</a>` : ""}
         </div></div>
-        ${missing.length ? `<div class="notice warn">Attach the ${missing.join(" and the ")} of the delivery below — the Delivery Report can be submitted to the GSO only once the photo and the invoice are attached.</div>` : ""}
+        ${toSubmit ? `<div class="notice ${missing.length ? "warn" : "ok"} drcheck" id="drcheck"><b>${missing.length ? "Before submitting to the GSO" : "Ready to submit"}</b>
+          <ul class="checks"><li class="${missing.includes("photo") ? "" : "ok"}">Photo of the delivery</li><li class="${missing.includes("invoice") ? "" : "ok"}">Invoice or delivery receipt</li></ul>
+          ${missing.length ? `<div class="small">Attach ${missing.length === 2 ? "them" : "it"} below (choose the file: it is attached right away), then press Submit to GSO.</div>` : ""}</div>` : ""}
         <div id="att"></div>
         <div class="card"><h3>History</h3><ul class="timeline">${(a.history || []).slice().reverse().map(h => `<li class="done"><div>${esc(h.action)}${h.note ? ` — <i>${esc(h.note)}</i>` : ""}</div><div class="when">${fmtDateTime(h.at)} · ${esc(h.by)}</div></li>`).join("")}</ul></div>
       </div>
@@ -266,8 +275,9 @@ export function detail(main, [id]) {
   // gives the AIR its number, every file is shown and downloaded as "<AIR No.>-<document type>".
   const mineOffice = role() === "enduser" && S.account?.office && S.account.office === a.office;
   attachmentsCard($("#att", main), { type: "air", id: a.id, office: a.office, fund: a.fund, label: `AIR ${a.airNo || "(no number yet)"}` }, {
-    title: "Photos and invoice", labels: ["Photo", "Invoice", "Delivery receipt", "Purchase order", "Signed AIR", "PR / TOR / SOW", "Other"], defaultLabel: "Photo",
-    canAdd: mineOffice || can("issue") || can("post"), canRemove: x => can("issue") || can("post") || x.uploadedBy?.uid === S.user.uid, namePrefix: a.airNo || "",
+    title: "Photos and invoice", labels: ["Photo", "Invoice", "Delivery receipt", "Purchase order", "Signed AIR", "PR / TOR / SOW", "Other"],
+    defaultLabel: missing.includes("photo") ? "Photo" : missing.includes("invoice") ? "Invoice" : a.status === "approved" || a.status === "issued" ? "Signed AIR" : "Other",
+    canAdd: mineOffice || can("issue") || can("post"), canRemove: x => can("issue") || can("post") || (x.uploadedBy?.uid === S.user.uid && ["draft", "returned"].includes(a.status)), namePrefix: a.airNo || "",
     note: a.airNo ? "" : "Files are renamed to the AIR No. and the type of document once the GSO approves this AIR."
   });
   $("#ret", main) && ($("#ret", main).onclick = async e => {
@@ -308,6 +318,7 @@ export function detail(main, [id]) {
     busy(e.target, async () => { await deleteAir(a.id); location.hash = "#/airs"; }, "Draft deleted.").catch(() => {});
   });
   $("#sub", main) && ($("#sub", main).onclick = e => busy(e.target, () => saveAir(a.id, a, true), "Delivery Report submitted to the GSO for inspection.").catch(() => {}));
+  actionBar(main, "#acts", { next: ["#sub:not([disabled])", "#approve", "a[href^='#/issue/']", "a[href='#/posting']", "#editdr"], rare: ["#renum", "#fundair", "#fixair", "#cxair", "#deld"] });
 }
 detail.deps = ["r:airs", "r:docs", "r:attachments"];
 

@@ -1,11 +1,11 @@
 // Dashboard: greeting, KPI cards, "Needs your attention" inbox and recent activity, with the content chosen by role.
-import { S, role, can, isAdmin, fundAirs, fundDocs, fundAssets } from "../state.js";
+import { S, role, can, isAdmin, fundAirs, fundDocs, fundAssets, registeredAssets } from "../state.js";
 import { $, esc, manilaToday, money, fmtDateTime, fmtDate, avatar, airBadge, docStatusBadge } from "../ui.js";
 import { fundName, ROLE_NAMES } from "../core/catalog.js";
 import { searchAll } from "../core/cards.js";
 import { counts, postingItems } from "./common.js";
 import { stockCards } from "../core/logic.js";
-import { lastPosted, addMonths, periodOf, accumAsOf, isDepreciable } from "../core/assets.js";
+import { lastPosted, addMonths, periodOf, accumAsOf, isDepreciable, costGate } from "../core/assets.js";
 
 const I = {
   doc: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 15l2 2 4-4"/></svg>`,
@@ -39,8 +39,10 @@ export function dashboard(main) {
     c.repairs && row(I.check, "blue", "Repairs waiting for the GSO", "Pre- and post-repair inspections, and posted repairs to verify", c.repairs, "#/repairs", "Inspect"),
     c.inspect && row(I.check, "blue", "Delivery Reports for inspection", oldestInspect ? `Oldest: from ${oldestInspect.office}, ${oldestInspect.supplier}` : "", c.inspect, "#/inspect", "Inspect"),
     c.issue && row(I.box, "", "AIRs for issuance", "Issue PAR, ICS or RIS for the approved items", c.issue, "#/issue", "Issue"),
-    deprDue() && row(I.book, "", "Depreciation to post", deprDue(), "1", "#/depreciation", "Post month"),
-    c.post && row(I.book, "green", "For posting", "AIRs with their PAR / ICS / RIS, and disposals, not yet posted in the registry", c.post, "#/posting", "Post")
+    deprDue() && (hold => hold
+      ? row(I.book, "red", "Depreciation is on hold", hold, "1", "#/reconciliation", "Open TB Reconciliation")
+      : row(I.book, "", "Depreciation to post", deprDue(), "1", "#/depreciation", "Post month"))(deprHold()),
+    c.post && row(I.book, "green", "For posting", oldestWait(posting) || "AIRs with their PAR / ICS / RIS, and disposals, not yet posted in the registry", c.post, "#/posting", "Post")
   ].filter(Boolean);
 
   // KPI cards: [label, figure, hint, link, icon]
@@ -65,14 +67,15 @@ export function dashboard(main) {
 
   main.innerHTML = `
     <div class="home-head">${avatar(S.account, "lg")}<div><h1>${greeting()}${name ? `, ${esc(name)}` : ""}</h1>
-      <p>${esc(ROLE_NAMES[r] || "")}${S.account?.office ? ` · ${esc(S.account.office)}` : ""} · ${esc(fundName(S.fund))}</p></div></div>
+      <p>${[ROLE_NAMES[r] || "", S.account?.office && S.account.office !== ROLE_NAMES[r] ? S.account.office : "", fundName(S.fund)].filter(Boolean).map(esc).join(" · ")}</p></div>
+      <div class="btn-row home-acts">${r === "enduser" ? `<a class="btn primary" href="#/airs/new">New Delivery Report</a>` : ""}<a class="btn" href="#/guide">How to use PIMS</a></div></div>
     ${can("viewAll") ? `<div class="card search-card" data-nodirty><input type="search" id="gs" placeholder="Search everything: property no., item, officer, PAR / ICS / RIS, PTR, job order, AIR, CIP…" value="${esc(srch.q)}" autocomplete="off"><div id="gsr" class="search-hits"></div></div>` : ""}
     <div class="home">
       <div>
         <div class="card"><div class="card-head"><h3>Needs your attention</h3><span class="small muted">${items.length ? `${items.length} item${items.length === 1 ? "" : "s"}` : ""}</span></div>
           <ul class="inbox">${items.join("") || `<li><span class="ic green">${I.check}</span><span class="t"><b>You're all caught up</b><span>Nothing is waiting for you in ${esc(fundName(S.fund))}.</span></span></li>`}</ul></div>
         <div class="card"><div class="card-head"><h3>Recent deliveries</h3><a class="btn sm" href="#/airs">Open list</a></div>
-          ${recentAirs.length ? `<div class="table-wrap"><table><tbody>${recentAirs.map(a => `<tr class="click" onclick="location.hash='#/airs/${a.id}'"><td><b>${esc(a.airNo ? `AIR ${a.airNo}` : a.ccarNo ? `CAR ${a.ccarNo}` : a.status === "draft" ? "Draft" : "For inspection")}</b><div class="xs muted">${esc(a.office)}</div></td><td class="small">${esc(a.supplier)}</td><td class="right">${money(a.total)}</td><td>${airBadge(a.status)}</td></tr>`).join("")}</tbody></table></div>` : `<div class="empty">No AIRs yet.</div>`}</div>
+          ${recentAirs.length ? `<div class="table-wrap"><table><tbody>${recentAirs.map(a => `<tr class="click" onclick="location.hash='#/airs/${a.id}'"><td><b>${esc(a.airNo ? `AIR ${a.airNo}` : a.ccarNo ? `CAR ${a.ccarNo}` : a.status === "draft" ? "Draft Delivery Report" : a.status === "returned" ? "Returned Delivery Report" : "Delivery Report for inspection")}</b><div class="xs muted">${esc(a.office)}</div></td><td class="small">${esc(a.supplier)}</td><td class="right">${money(a.total)}</td><td>${airBadge(a.status)}</td></tr>`).join("")}</tbody></table></div>` : `<div class="empty">No AIRs yet.</div>`}</div>
       </div>
       <div>
         <div class="card"><div class="card-head"><h3>Recently issued</h3></div>
@@ -105,6 +108,22 @@ function hits(r) {
 
 
 const onHand = type => fundAssets().filter(a => a.itemType === type && ["active", "returned"].includes(a.status));
+/** For Accounting: why depreciation can't be posted yet (no Trial Balance, or PPE cost not tying out), else "". */
+function deprHold() {
+  try {
+    const last = lastPosted(S.d.depr, S.fund), period = last ? addMonths(last, 1) : addMonths(periodOf(manilaToday()), -1);
+    const g = costGate(registeredAssets(), S.d.depr, S.d.tb, S.fund, period, S.d.cip);
+    if (!g || g.ok) return "";
+    return g.reason === "no-tb" ? `Enter the ${g.required} Trial Balance first, then post ${period}` : `${g.flagged.length} PPE cost account(s) don't tie out to the ${g.required} Trial Balance — fix them first`;
+  } catch { return ""; }
+}
+/** "Oldest waiting: 12 days" for the posting list. */
+function oldestWait(items) {
+  const ds = (items || []).map(x => x.date || x.air?.date || "").filter(Boolean).sort();
+  if (!ds.length) return "";
+  const days = Math.round((new Date(manilaToday()) - new Date(ds[0])) / 864e5);
+  return days > 0 ? `Oldest waiting: ${days} day${days === 1 ? "" : "s"} (since ${fmtDate(ds[0])})` : "";
+}
 /** For Accounting: the month that should be posted next, if it is already over. */
 function deprDue() {
   if (!can("post") || !fundAssets().some(isDepreciable)) return "";

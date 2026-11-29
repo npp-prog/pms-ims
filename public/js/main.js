@@ -109,7 +109,7 @@ function navGroups() {
   const c = counts(), r = role();
   const g = [{ items: [["home", "Dashboard"]] }];
   if (r === "enduser") {
-    g.push({ label: "Acceptance & Inspection", icon: "inspect", items: [["airs/new", "New Delivery Report"], ["airs", "Office Delivery Reports", c.returned]] });
+    g.push({ label: "Delivery Reports", icon: "airs", items: [["airs", "Office Delivery Reports", c.returned], ["airs/new", "New Delivery Report"]] });
     g.push({ label: "My Office", icon: "myproperty", items: [["issuances", "PAR / ICS / RIS"], ["car", "CAR"], ["myproperty", "Office Property"], ["repairs", "History of Repair", c.repairsReturned]] });
   } else {
     g.push({ label: "Acceptance & Inspection", icon: "inspect", items: [can("encodeAir") && ["airs/new", "New Delivery Report"], can("inspectAir") && ["inspect", "For Inspection", c.inspect], ["airs", "AIR"], ["car", "CAR"]] });
@@ -265,7 +265,7 @@ function route() {
     if (userNav && !document.querySelector(".modal") && !$("#main").contains(document.activeElement)) { const h = $("#main h1"); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } }
   }));
   window.scrollTo(0, 0);
-  const b = $("#back"); if (b) b.hidden = !trail.length;
+  const b = $("#back"); if (b) b.hidden = !trail.length || name === "home";
 }
 
 function scheduleRender() {

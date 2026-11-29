@@ -26,6 +26,7 @@ export function list(main) {
   const rows = enduser ? S.d.airs : fundAirs().filter(a => a.airNo && ["approved", "issued", "cancelled"].includes(a.status));
   main.innerHTML = `<div class="page-head"><div><h1>${enduser ? "Office Delivery Reports" : "Acceptance and Inspection Reports (AIR)"}</h1></div>
       <div class="btn-row"><button class="btn" id="csv">Download CSV</button></div></div>
+    ${enduser ? (ret => ret.length ? `<div class="notice bad"><b>Returned to you by the GSO — correct and resubmit:</b> ${ret.map(a => `<a href="#/airs/${esc(a.id)}">${esc(a.supplier || "Delivery Report")} (${fmtDate(a.date)})</a>`).join(", ")}</div>` : "")(rows.filter(a => a.status === "returned" && mine(a))) : ""}
     <div class="card" id="t"></div>`;
   const t = renderTable($("#t", main), {
     id: "airs-" + role(), rows, pageSize: 30, defaultSort: 0, defaultDir: -1,
@@ -59,9 +60,9 @@ export function inspectQueue(main) {
   renderTable($("#t", main), {
     id: "inspect", rows, pageSize: 30,
     searchText: a => `${a.supplier} ${a.office} ${a.endUserName} ${(a.lines || []).map(l => l.description).join(" ")}`,
-    filters: [{ key: "st", label: "Status", options: [["submitted", "For GSO Inspection"], ["returned", "Returned to End-User"]], test: (a, v) => a.status === v }],
+    filters: [{ key: "st", label: "Status", options: [["submitted", "For GSO Inspection"], ["returned", "Returned to End-User"]], value: "submitted", test: (a, v) => a.status === v }],
     columns: [
-      { label: "Submitted", render: a => fmtDateTime(a.submittedAt), sort: a => a.submittedAt?.seconds || 0 },
+      { label: "Submitted", render: a => a.submittedAt ? fmtDateTime(a.submittedAt) : `${fmtDate(a.date)}<div class="xs muted">delivery date</div>`, sort: a => a.submittedAt?.seconds || Date.parse(a.date || "") / 1000 || 0 },
       { label: "Supplier", render: a => esc(a.supplier), sort: a => a.supplier || "" },
       { label: "Office / End-User", render: a => `${esc(a.office)}<div class="xs muted">${esc(a.endUserName)}</div>`, sort: a => a.office || "" },
       { label: "Items", render: a => (a.lines || []).length, cls: "right" },

@@ -824,3 +824,10 @@ input[type=text], input[type=email], input[type=password], input[type=number], i
 #toasts .tx:hover { background: rgba(255,255,255,.25); }
 .public-tag h1.pt-no { font-size: 1.4rem; margin: .4rem 0 0; }
 .form-msg ul { margin: .3rem 0 0; padding-left: 1.2rem; }
+
+
+/* ---------- Phase 5 ---------- */
+.home-head { flex-wrap: wrap; }
+.home-head .home-acts { margin-left: auto; align-self: center; }
+@media (max-width: 600px) { .home-head .home-acts { margin-left: 0; width: 100%; } .home-head .home-acts .btn { flex: 1 1 auto; } }
+.guide-steps li.mine { background: var(--gold-soft); border-radius: 10px; padding: .4rem .6rem; margin-left: -.6rem; }

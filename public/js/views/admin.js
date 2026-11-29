@@ -177,7 +177,7 @@ export function profile(main) {
         : `<div><label>Office / department</label><input value="${esc(a.office)}" disabled><div class="xs muted">Set by an administrator — ask one if your office changed.</div></div>`}
       <div><label>Position / designation</label><input name="position" value="${esc(a.position)}"></div>
       <div><label>Contact number</label><input name="contact" value="${esc(a.contact || "")}"></div>
-      <div class="spanall btn-row end"><button class="btn primary" type="submit">Save profile</button></div></form>
+      <div class="spanall btn-row end"><a class="btn" href="#/guide">How to use PIMS</a><button class="btn primary" type="submit">Save profile</button></div></form>
     ${pw ? `<form id="cp" class="card grid g3"><h3 class="spanall" style="margin:0">Change password</h3>
       <div><label>Current password</label><input type="password" name="cur" autocomplete="current-password"></div>
       <div><label>New password</label><input type="password" name="n1" autocomplete="new-password"></div>

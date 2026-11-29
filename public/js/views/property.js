@@ -81,7 +81,7 @@ function registry(main, itemType) {
   $$("[data-mv]", main).forEach(b => b.onclick = () => { const list = [...sel].map(assetById).filter(Boolean); movementModal(b.dataset.mv, list); });
   $("#lc", main).onclick = () => printCards(t.rows(), "ledger");
   $("#pc", main).onclick = () => printCards(t.rows(), "property");
-  $("#tg", main).onclick = () => printCards(t.rows(), "tags");
+  $("#tg", main).onclick = () => printTags(sel.size ? [...sel].map(assetById).filter(Boolean) : t.rows(), sel.size);
   const headers = ["Fund", ppe ? "Property No." : "Item No.", ppe ? "PAR No." : "ICS No.", "Description", "Specification", "Account", "Date Acquired", "Qty", "Unit", "Cost", ...(ppe ? ["Residual", "Useful Life", "Accum. Depr.", "Carrying Amount"] : []), "Accountable Officer", "Office", "Status", "Source"];
   $("#csv", main).onclick = () => downloadCSV(`${ppe ? "PPE" : "SemiExpendable"}-${S.fund}-${today()}`, headers, t.rows().map(a => [a.fund, a.propertyNo, docNo(a), a.description, a.specs || "", a.accountCode, a.dateAcquired, a.qty, a.unit, a.cost,
     ...(ppe ? [a.residualValue, a.usefulLifeYears, accum(a, runs), round2(a.cost - accum(a, runs))] : []), a.holder?.name, a.holder?.office, STATUS[a.status]?.[0], sourceText(a)]));
@@ -117,7 +117,7 @@ export function mine(main) {
       { label: "Qty", render: a => `${qty(a.qty)} ${esc(a.unit)}`, cls: "right" },
       { label: "Cost", render: a => money(a.cost), sort: a => a.cost, cls: "right", headCls: "right" },
       { label: "Acquired", render: a => fmtDate(a.dateAcquired), sort: a => a.dateAcquired || "" },
-      { label: "", render: a => `<div class="btn-row" style="min-width:150px">${isMine(a) ? `<a class="btn sm" href="#/repairs/new/${esc(a.id)}">Request repair</a><button class="btn sm" data-hor="${esc(a.id)}">Repair history</button>` : ""}<button class="btn sm" data-card="${esc(a.id)}">Print card</button></div>` }
+      { label: "", render: a => `<div class="btn-row row-acts">${isMine(a) ? `<a class="btn sm" href="#/repairs/new/${esc(a.id)}">Request repair</a>` : ""}<details class="more rowmore"><summary class="btn sm" aria-label="More for ${esc(a.propertyNo || a.description)}">More</summary><div class="menu">${isMine(a) ? `<button class="btn sm" data-hor="${esc(a.id)}">Repair history</button>` : ""}<button class="btn sm" data-card="${esc(a.id)}">Print card</button></div></details></div>` }
     ],
     empty: "No property is recorded for your office yet.",
     footer: l => `<tr><td colspan="4" class="right">Total</td><td class="right">${money(l.reduce((t, a) => t + a.cost, 0))}</td><td colspan="2"></td></tr>`
@@ -258,7 +258,7 @@ function movementModal(kind, assets) {
         <div><label class="req">To (accountable officer)</label><input name="toName" list="ulist" autocomplete="off"></div>
         <div><label>Position</label><input name="toPos"></div>
         <div><label>Office</label>${officeSelect("toOffice", "", s.offices)}</div>
-        <div><label>Others — specify</label><input name="typeOther"></div>
+        <div data-other><label>Others — specify</label><input name="typeOther"></div>
         <datalist id="ulist">${users.map(u => `<option value="${esc(u.displayName)}">${esc(u.office)}</option>`).join("")}</datalist>
 ` : ""}
       ${kind === "dispose" ? `<div><label class="req">Mode of disposal</label><select name="mode">${opts(DISPOSAL_MODES, "", "Choose")}</select></div>
@@ -324,7 +324,7 @@ export function movement(main, [id]) {
     <div id="dms-status"></div>
     <div class="card"><dl class="kv"><dt>From</dt><dd>${esc(x.from?.name || "—")} ${esc(x.from?.office ? "· " + x.from.office : "")}</dd>
       ${x.to ? `<dt>To</dt><dd>${esc(x.to.name)} ${esc(x.to.office ? "· " + x.to.office : "")}</dd>` : ""}
-      ${x.transferType ? `<dt>Transfer type</dt><dd>${esc(x.transferType)}${x.typeOther ? ` — ${esc(x.typeOther)}` : ""}</dd>` : ""}
+      ${x.transferType ? `<dt>Transfer type</dt><dd>${esc((TRANSFER_TYPES.find(([k]) => k === x.transferType) || [, x.transferType])[1])}${x.typeOther ? ` — ${esc(x.typeOther)}` : ""}</dd>` : ""}
       ${x.mode ? `<dt>Mode</dt><dd>${esc(x.mode)}${x.ref ? ` · ${esc(x.ref)}` : ""}</dd>` : ""}
       ${x.reason ? `<dt>Reason</dt><dd>${esc(x.reason)}</dd>` : ""}
       ${x.needsPosting ? `<dt>Accounting</dt><dd>${x.posting?.posted ? `Posted · ${esc(x.posting.ref)} · ${fmtDate(x.posting.date)}` : "Not yet posted"}</dd>` : ""}</dl></div>
@@ -368,3 +368,19 @@ export function movement(main, [id]) {
 }
 movement.deps = ["r:movements", "r:attachments"];
 
+
+/** ID tags for several records: one per piece (e.g. 4 for "4 pc" of chairs) or one per record, asked when they differ. */
+export async function printTags(list, ticked = 0) {
+  if (!list.length) return toast("No items to print tags for.", "err");
+  const pieces = list.reduce((n, a) => n + Math.max(1, Math.round(Number(a.qty) || 1)), 0);
+  let per = "record";
+  if (pieces !== list.length) {
+    const v = await confirmBox({ title: "Print ID tags", body: `${ticked ? `${list.length} ticked item${list.length === 1 ? "" : "s"}` : `${list.length} item${list.length === 1 ? "" : "s"} listed`} — ${pieces} pieces in all. Ten tags fit on one A4 page.`,
+      fields: [{ name: "per", label: "Tags", type: "select", options: [["piece", `One per piece (${pieces} tags)`], ["record", `One per record (${list.length} tags)`]], value: "piece" }], confirmText: "Print" });
+    if (!v) return;
+    per = v.per;
+  }
+  const tags = per === "piece" ? list.flatMap(a => Array.from({ length: Math.max(1, Math.round(Number(a.qty) || 1)) }, () => a)) : list;
+  if (tags.length > 500) return toast(`That is ${tags.length} tags — tick fewer items, or print one per record.`, "err");
+  printCards(tags, "tags");
+}

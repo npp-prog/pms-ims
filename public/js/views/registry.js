@@ -67,11 +67,12 @@ export function stock(main) {
   });
   // RIS for the ticked items on hand
   if (canIssue) {
-    $(".page-head", main).insertAdjacentHTML("beforeend", `<button class="btn primary" id="ris" disabled>Issue RIS</button>`);
+    $(".page-head", main).insertAdjacentHTML("beforeend", `<span class="small muted sel-hint" id="rishint">Tick items to issue them on a RIS</span><button class="btn primary" id="ris" disabled>Issue RIS</button>`);
     $("#t", main).addEventListener("click", e => {
       const b = e.target.closest("[data-sel]"); if (!b) return;
       e.stopPropagation(); b.checked ? sel.add(b.dataset.sel) : sel.delete(b.dataset.sel);
       $("#ris", main).disabled = !sel.size; $("#ris", main).textContent = sel.size ? `Issue RIS (${sel.size})` : "Issue RIS";
+      if ($("#rishint", main)) $("#rishint", main).hidden = !!sel.size;
     }, true);
     $("#ris", main).onclick = () => risModal(cards.filter(c => sel.has(c.stockNo)));
   }

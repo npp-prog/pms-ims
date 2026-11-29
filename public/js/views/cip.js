@@ -31,7 +31,7 @@ export function list(main) {
       { label: "Billed to date", render: p => money(cipTotal(p)), sort: p => cipTotal(p), cls: "right", headCls: "right" },
       { label: "Status", render: p => badge(cipStatus(p)), sort: p => cipStatus(p) }
     ],
-    empty: "No projects in this view.",
+    empty: "No projects in this view. Accounting starts a CIP project with New project; contractor billings and SWAs are then added to it.",
     footer: l => `<tr><td colspan="5" class="right">Total</td><td class="right">${money(l.reduce((t, p) => t + cipTotal(p), 0))}</td><td></td></tr>`,
     onRow: p => { location.hash = `#/cip/${p.id}`; }
   });

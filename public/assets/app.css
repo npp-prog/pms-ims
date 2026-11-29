@@ -788,7 +788,7 @@ ul.timeline:empty::before { content: "No history recorded yet."; color: var(--mu
 .abar details.more > summary::-webkit-details-marker { display: none; }
 .abar details.more > summary::after { content: ""; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg) translateY(-2px); margin-left: .5rem; opacity: .7; }
 .abar details.more .menu { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; min-width: 220px; display: grid; gap: 2px; padding: .35rem; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 14px 34px -12px rgba(0,0,0,.28); }
-.abar details.more .menu .btn { justify-content: flex-start; border-color: transparent; box-shadow: none; min-height: 36px; width: 100%; }
+.abar details.more .menu .btn { justify-content: flex-start; border-color: transparent; box-shadow: none; min-height: 38px; width: 100%; }
 .abar details.more .menu .btn:hover { background: var(--hover); }
 @media (max-width: 600px) {
   .abar > .btn.primary { flex: 1 1 100%; }
@@ -831,3 +831,27 @@ input[type=text], input[type=email], input[type=password], input[type=number], i
 .home-head .home-acts { margin-left: auto; align-self: center; }
 @media (max-width: 600px) { .home-head .home-acts { margin-left: 0; width: 100%; } .home-head .home-acts .btn { flex: 1 1 auto; } }
 .guide-steps li.mine { background: var(--gold-soft); border-radius: 10px; padding: .4rem .6rem; margin-left: -.6rem; }
+
+
+/* ---------- Phase 6: page-by-page ---------- */
+/* a row's rarer actions under a small "More" */
+.row-acts { flex-wrap: nowrap; justify-content: flex-end; }
+details.rowmore { position: relative; }
+details.rowmore > summary { list-style: none; cursor: pointer; }
+details.rowmore > summary::-webkit-details-marker { display: none; }
+details.rowmore .menu { position: absolute; z-index: 30; right: 0; top: calc(100% + 4px); min-width: 170px; display: grid; gap: 2px; padding: .3rem; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 14px 34px -12px rgba(0,0,0,.28); }
+details.rowmore .menu .btn { justify-content: flex-start; border-color: transparent; box-shadow: none; width: 100%; }
+
+/* Transfer: "Others — specify" only when Others is the transfer type */
+form [data-other] { display: none; }
+form:has(select[name=transferType] option[value="others"]:checked) [data-other] { display: block; }
+/* New Delivery Report: the Type select shows its whole word */
+.lines select[data-k=kind] { min-width: 150px; }
+
+/* Two button sizes only, as in the DMS: 38 px and 32 px (small) — also on phones */
+.btn { min-height: 38px; }
+@media (max-width: 900px) { .btn { min-height: 38px; } .btn.sm { min-height: 32px; } }
+/* Tabs inside a card (e.g. Reports → RSMI: By month / By date coverage) are a small switch, not a third row of folder tabs */
+.card .tabs { display: inline-flex; width: auto; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 10px; background: var(--sunken); margin-bottom: .9rem; }
+.card .tabs button { height: 32px; border: 0; border-radius: 8px; padding: 0 .8rem; box-shadow: none; background: none; }
+.card .tabs button.active { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.12); border: 0; }

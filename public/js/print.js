@@ -17,14 +17,14 @@ export function printForm(html, orientation = "portrait") {
   loadQR().then(() => {
     qrs.forEach(el => new window.QRCode(el, { text: el.dataset.qr, width: 96, height: 96, correctLevel: window.QRCode.CorrectLevel.M }));
     setTimeout(() => window.print(), 300);
-  }).catch(() => { qrs.forEach(el => { el.textContent = "QR unavailable offline"; }); setTimeout(() => window.print(), 200); });
+  }).catch(() => { toast("The QR codes could not be made, so nothing was printed. Reload the page and try again.", "err"); });
 }
 let qrLib;
 export function loadQR() {
   if (window.QRCode) return Promise.resolve();
   return qrLib ||= new Promise((ok, fail) => {
     const sc = document.createElement("script");
-    sc.src = "https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js";
+    sc.src = "assets/vendor/qrcode.min.js"; // QRCode.js 1.0.0 (MIT), shipped with PIMS so tags print without the internet
     sc.onload = ok; sc.onerror = () => { qrLib = null; fail(new Error("QR library didn't load")); };
     document.head.appendChild(sc);
   });

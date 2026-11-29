@@ -10,6 +10,9 @@ import { postingItems } from "./common.js";
 const REGISTRY = { air: "AIR — everything received", par: DOC_TYPES.par.registry, ics: DOC_TYPES.ics.registry, ris: DOC_TYPES.ris.registry,
   repair: "Repairs and maintenance — History of Repair", rsmi: "Supplies issued (RSMI) — expense and inventory", ccar: "Non-inventoriable goods and labor (CAR) — expense", dsp: "Derecognition — PPE / SE ledger (carrying amount)", ptr: "Derecognition — donated PPE (carrying amount)", itr: "Derecognition — donated semi-expendable" };
 const itemLabel = i => i.kind === "air" ? `AIR ${i.number}` : `${i.label} ${i.number}`;
+/** Where a posting item's own page is, and whether its signed copy is attached. */
+const itemHref = i => ({ air: "airs", doc: "issuances", movement: "movements", ccar: "car", repair: "repairs" })[i.kind] ? `#/${({ air: "airs", doc: "issuances", movement: "movements", ccar: "car", repair: "repairs" })[i.kind]}/${encodeURIComponent(i.id)}` : "";
+const signedOn = i => (S.d.attachments || []).some(x => x.target?.id === i.id && /^signed/i.test(x.label || ""));
 const regOf = i => REGISTRY[i.kind === "air" ? "air" : i.docType];
 
 async function unpost(i, btn) {
@@ -86,7 +89,7 @@ function postRows(rows) {
   const m = openModal(`<h2>Post ${rows.length === 1 ? esc(rows[0].title) : `${rows.length} rows`}</h2>
     <p class="muted small">Tick what is posted under this JEV. An RSMI posts every RIS on it; an RIS can be posted only once its AIR is posted (or with it).</p>
     <div class="table-wrap" style="margin-bottom:.8rem"><table><thead><tr><th></th><th>Document</th><th>Registry</th><th class="right">Amount</th></tr></thead><tbody>
-      ${items.map((i, k) => `<tr><td><input type="checkbox" data-k="${k}" ${ticked(i) ? "checked" : ""}></td><td><b>${esc(i.kind === "air" ? `AIR ${i.number}` : itemLabel(i))}</b>${rows.length > 1 && i.kind !== "air" && i.row.airId ? `<div class="xs muted">${esc(i.row.title)}</div>` : ""}</td>
+      ${items.map((i, k) => `<tr><td><input type="checkbox" data-k="${k}" ${ticked(i) ? "checked" : ""}></td><td>${itemHref(i) ? `<a href="${itemHref(i)}" target="_blank" rel="noopener"><b>${esc(i.kind === "air" ? `AIR ${i.number}` : itemLabel(i))}</b></a>` : `<b>${esc(i.kind === "air" ? `AIR ${i.number}` : itemLabel(i))}</b>`}${i.kind === "doc" || i.kind === "movement" ? (signedOn(i) ? ` <span class="badge b-ok">Signed copy attached</span>` : ` <span class="xs muted">no signed copy attached</span>`) : ""}${rows.length > 1 && i.kind !== "air" && i.row.airId ? `<div class="xs muted">${esc(i.row.title)}</div>` : ""}</td>
         <td class="small">${esc(regOf(i))}</td><td class="right">${money(i.amount)}</td></tr>`).join("")}
     </tbody></table></div>
     ${matchRows.length ? `<h3 style="margin:.6rem 0 .2rem">Already in the registry?</h3>
@@ -118,8 +121,9 @@ function postRows(rows) {
     const v = Object.fromEntries(new FormData(e.target).entries()), list = boxes();
     if (!v.date || !v.ref.trim()) { $("#pm", m).textContent = "Enter the posting date and the JEV / reference number."; return; }
     const matches = Object.fromEntries($$("[data-m]", m).filter(sl => !sl.disabled && sl.value).map(sl => [sl.dataset.m, sl.value]));
+    const names = list.map(i => i.kind === "air" ? `AIR ${i.number}` : itemLabel(i));
     busy(e.submitter, async () => { await postSelected(list.map(i => ({ kind: i.kind, id: i.id })), v, matches); m.close(); },
-      list.length === 1 ? "Posted." : `${list.length} documents posted.`).catch(err => { $("#pm", m).textContent = err.message; });
+      `Posted under ${v.ref.trim()}: ${names.slice(0, 4).join(", ")}${names.length > 4 ? ` and ${names.length - 4} more` : ""}.`).catch(err => { $("#pm", m).textContent = err.message; });
   };
 }
 

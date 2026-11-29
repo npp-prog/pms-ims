@@ -272,6 +272,24 @@ and property. Files are kept in Firestore itself (split into 600 KB pieces), bec
 Firestore's free tier holds 1 GB (beyond that, on the Blaze plan, about US$0.18 per GB a month). A large file is uploaded
 in parts with a progress count; one cut off halfway leaves nothing behind.
 
+### Working with PIMS (review of 29 November 2026)
+
+- **Every document page** has one action bar under its title: the next step first (filled), everyday actions
+  outlined, rare or destructive ones (change number or fund, cancel, delete) under **More**; PAR / ICS / RIS and
+  transfers show a short "Next for this…" checklist (print and sign, attach the signed copy, Accounting posts it).
+- **Delivery Reports:** a photo / invoice checklist; choosing a file attaches it; every problem in the form is
+  listed at once; a unit cost can't be ₱0.
+- **Numbering** skips numbers already used (e.g. by records brought over from PMS) and takes the next free one.
+- **Phones:** every list shows as cards (labels from the column headings) with Filters and Sort; record pages
+  show Details first.
+- **Keyboard and screen readers (WCAG 2.1 AA):** rows, cards and sort headings work from the keyboard, fields
+  are labelled, dialogs hold the focus, each page names the browser tab, "Skip to main content".
+- **Dashboards:** the to-do list first; End-Users have New Delivery Report; Accounting sees why depreciation is
+  on hold; How to use PIMS from the dashboard and My Profile.
+- **ID tags** print one per piece (or per record), for the ticked items; PAR / ICS pages print their items'
+  tags; QR codes come from PIMS itself (QRCode.js, MIT — `public/assets/vendor/`), so tags print offline.
+- **Settings** is in four tabs: General, Numbering, Chart of accounts, Data.
+
 ### Corrections and monitoring (feedback of 7 November 2026)
 
 - **AIR No. and AIR date at inspection.** The GSO may type the AIR No. (blank: the next in the

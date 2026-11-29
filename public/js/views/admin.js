@@ -66,11 +66,13 @@ function editUser(u) {
   };
 }
 
+let settingsTab = "general";
 export function settingsPage(main) {
   const s = settings(), sg = s.signatories;
   const f = (name, label, value, type = "text") => `<div><label>${esc(label)}</label><input type="${type}" name="${name}" value="${esc(value)}"></div>`;
   main.innerHTML = `<div class="page-head"><div><h1>Settings</h1></div></div>
-    <form id="sf" class="card grid g2">
+    <div class="tabs" id="stabs">${[["general", "General"], ["numbering", "Numbering"], ["chart", "Chart of accounts"], ["data", "Data"]].map(([k, l]) => `<button type="button" data-sec="${k}">${l}</button>`).join("")}</div>
+    <form id="sf" class="card grid g2" data-part="general">
       <fieldset class="spanall"><legend>Entity</legend><div class="grid g2">${f("entityName", "Entity name", s.entityName)}${f("address", "Address", s.address)}</div></fieldset>
       <fieldset class="spanall"><legend>Offices / departments</legend><label>One per line — offered when End-Users register and encode AIRs</label><textarea name="offices" rows="8">${esc(s.offices.join("\n"))}</textarea><div class="btn-row" style="margin-top:.4rem"><button type="button" class="btn sm" id="renoff">Rename office</button><span class="xs muted" style="align-self:center">Changes the name here and on every user, document and property item that carries it.</span></div></fieldset>
       <fieldset class="spanall"><legend>Thresholds</legend><div class="grid g2">
@@ -82,13 +84,13 @@ export function settingsPage(main) {
         ${f("approver", "RIS approved by", sg.approver)}${f("approverPosition", "Position", sg.approverPosition)}
         ${f("accountant", "Accounting (RSMI posted by)", sg.accountant)}${f("accountantPosition", "Position", sg.accountantPosition)}</div></fieldset>
       <div class="spanall btn-row end"><button class="btn primary" type="submit">Save settings</button></div></form>
-    <div id="numbering"></div>
-    <div id="chart"></div>
-    <div class="card"><div class="card-head"><h3>Backup</h3></div><p class="small muted">Downloads everything this app holds — register, AIRs, PAR / ICS / RIS, transfers, depreciation, Trial Balances, CIP and SWA, repairs, users and settings — as one JSON file. Keep it somewhere safe; Firestore on the free plan has no automatic backups.</p>
+    <div id="numbering" data-part="numbering"></div>
+    <div id="chart" data-part="chart"></div>
+    <div class="card" data-part="data"><div class="card-head"><h3>Backup</h3></div><p class="small muted">Downloads everything this app holds — register, AIRs, PAR / ICS / RIS, transfers, depreciation, Trial Balances, CIP and SWA, repairs, users and settings — as one JSON file. Keep it somewhere safe; Firestore on the free plan has no automatic backups.</p>
       <button class="btn" id="bk" type="button">Download full backup (JSON)</button></div>
-    <div class="card"><div class="card-head"><h3>Item list</h3><span class="small muted">${S.d.items.length} items</span></div><p class="small muted">When an End-User types an item on a new AIR, its Item No. (stock no.), unit and type fill in from items accepted before. The list grows by itself as the GSO approves AIRs; run this once to add the items of AIRs approved earlier.</p>
+    <div class="card" data-part="data"><div class="card-head"><h3>Item list</h3><span class="small muted">${S.d.items.length} items</span></div><p class="small muted">When an End-User types an item on a new AIR, its Item No. (stock no.), unit and type fill in from items accepted before. The list grows by itself as the GSO approves AIRs; run this once to add the items of AIRs approved earlier.</p>
       <button class="btn" id="items" type="button">Update the item list from approved AIRs</button></div>
-    ${isSuper() ? `<div class="card danger-zone"><div class="card-head"><h3>Clear recorded data</h3></div>
+    ${isSuper() ? `<div class="card danger-zone" data-part="data"><div class="card-head"><h3>Danger zone — clear recorded data</h3></div>
       <p class="small">Permanently deletes <b>every record, in all funds</b>: AIRs, PAR / ICS / RIS, the PPE, Semi-Expendable and Inventory registries,
         transfers, returns and disposals, History of Repair, CIP projects and SWAs, depreciation, Trial Balances, attachments, the item list
         and the document number series (numbering starts again from the start numbers above).</p>
@@ -131,6 +133,10 @@ export function settingsPage(main) {
       toast(`"${v.from}" renamed to "${v.to}" — ${n} record${n === 1 ? "" : "s"} updated.`, "ok");
     }).catch(() => {});
   };
+  // one part of Settings at a time (remembered while PIMS is open)
+  const showPart = k => { settingsTab = k; $$("[data-part]", main).forEach(x => { x.hidden = x.dataset.part !== k; }); $$("#stabs [data-sec]", main).forEach(b => b.classList.toggle("active", b.dataset.sec === k)); };
+  $$("#stabs [data-sec]", main).forEach(b => b.onclick = () => showPart(b.dataset.sec));
+  showPart(settingsTab);
   $("#sf", main).onsubmit = e => {
     e.preventDefault();
     const v = Object.fromEntries(new FormData(e.target).entries());

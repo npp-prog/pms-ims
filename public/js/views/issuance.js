@@ -9,6 +9,7 @@ import { remainingQty, sxClass, numberingFor, suggestPropertyNos, propertyNoPref
 import { defaultLife } from "../core/assets.js";
 import { issueDocs, cancelDoc } from "../data.js";
 import { printForm, docHtml } from "../print.js";
+import { printTags } from "./property.js";
 import { attachmentsCard, attachmentsOf } from "./attachments.js";
 import { canRenumber, renumberDialog } from "./common.js";
 import { mountDms } from "../dms.js";
@@ -223,7 +224,7 @@ export function detail(main, [id]) {
           : `<p class="muted">Not yet posted by Accounting to the ${esc(t.registry)}.</p>`}
         ${can("post") && d.status !== "cancelled" ? `<a class="btn sm" href="#/posting">Open posting</a>` : ""}</div>
       <div id="dms-status"></div>
-      <div class="btn-row" id="acts"><button class="btn primary" id="print">Print ${esc(t.short)}</button>${d.status !== "cancelled" ? `<button class="btn" id="dms">Send to DMS</button>` : ""}
+      <div class="btn-row" id="acts"><button class="btn primary" id="print">Print ${esc(t.short)}</button>${["par", "ics"].includes(d.docType) && d.status !== "cancelled" ? `<button class="btn" id="tags">Print ID tags</button>` : ""}${d.status !== "cancelled" ? `<button class="btn" id="dms">Send to DMS</button>` : ""}
         ${canRenumber(d) ? `<button class="btn" id="renum">Change number</button>` : ""}
         ${can("issue") && d.status !== "cancelled" && !d.posting?.posted ? `<button class="btn danger" id="cancel">Cancel ${esc(t.short)}</button>` : ""}</div>
       <div id="att" style="margin-top:1rem"></div>
@@ -239,6 +240,7 @@ export function detail(main, [id]) {
   }, () => [docHtml(d), "portrait"]);
   $("#renum", main) && ($("#renum", main).onclick = e => renumberDialog("doc", d, t.short, d.number, e.target));
   $("[data-printlink]", main) && ($("[data-printlink]", main).onclick = e => { e.preventDefault(); printForm(docHtml(d)); });
+  $("#tags", main) && ($("#tags", main).onclick = () => printTags(d.lines.map(l => S.d.assets.find(a => a.id === l.assetId)).filter(Boolean)));
   $("#cancel", main) && ($("#cancel", main).onclick = async e => {
     const v = await confirmBox({ title: `Cancel ${t.short} ${d.number}?`, body: `${d.airId ? "The quantities return to the AIR so they can be issued again." : d.origin === "pms" ? "Its item is cancelled too (it was never posted in the registry)." : "The items stay in the register, without this document."} The number stays used and the document is kept as Cancelled.`, fields: [{ name: "reason", label: "Reason", type: "textarea", required: true }], confirmText: `Cancel ${t.short}`, danger: true });
     if (v) busy(e.target, () => cancelDoc(d.id, v.reason), `${t.short} ${d.number} cancelled.`).catch(() => {});

@@ -68,16 +68,16 @@ export function form(main, [id, assetId]) {
         <div class="spanall"><label class="req">Item to be repaired</label>
           ${r ? `<input value="${esc(`${asset.propertyNo || "—"} — ${asset.description}`)}" disabled>` : `<select name="assetId">${[`<option value="">Choose the item</option>`, ...items.map(a => `<option value="${esc(a.id)}" ${a.id === asset?.id ? "selected" : ""}>${esc(a.propertyNo || "—")} — ${esc(a.description)}</option>`)].join("")}</select>`}
           ${!r && !items.length ? `<div class="xs muted">No property is recorded under your name, so there is nothing to choose yet.</div>` : ""}</div>
+        <div class="spanall"><label class="${jo ? "" : "req"}">Complaints / defects</label><textarea name="complaints" rows="3">${v("complaints")}</textarea></div>
         <div><label>Make &amp; model</label><input name="makeModel" value="${v("makeModel")}"></div>
         <div><label>Unit / serial no.</label><input name="unitSerialNo" value="${v("unitSerialNo")}"></div>
-        <div><label>Engine serial no.</label><input name="engineSerialNo" value="${v("engineSerialNo")}"></div>
-        <div><label>Plate no.</label><input name="plateNo" value="${v("plateNo")}"></div>
+        <div data-veh><label>Engine serial no.</label><input name="engineSerialNo" value="${v("engineSerialNo")}"></div>
+        <div data-veh><label>Plate no.</label><input name="plateNo" value="${v("plateNo")}"></div>
         <div><label>End user</label><input name="endUser" value="${v("endUser")}"></div>
         <div><label>Designation</label><input name="designation" value="${v("designation")}"></div>
         <div class="spanall"><label>Office</label>${officeSelect("office", r?.office || "", settings().offices)}</div>
-        <div class="spanall"><label class="${jo ? "" : "req"}">Complaints / defects</label><textarea name="complaints" rows="2">${v("complaints")}</textarea></div>
         <div class="spanall"><label>Parts / components to be repaired or replaced</label><textarea name="partsToRepair" rows="2">${v("partsToRepair")}</textarea></div>
-        <div class="spanall"><label>CAR included</label><select name="ccarId" id="ccarsel"></select>
+        <div class="spanall" ${role() === "enduser" ? "hidden" : ""}><label>CAR included</label><select name="ccarId" id="ccarsel"></select>
           <div class="xs muted">A Completion and Acceptance Report whose items were marked for the History of Repair. Its marked items become this repair's spare parts / labor.</div></div>
         <div class="spanall"><label>Nature and scope of last repair, if any</label><input name="lastRepair" value="${esc(r?.lastRepair ?? lastText(last))}"></div>
       </div>
@@ -137,7 +137,10 @@ export function form(main, [id, assetId]) {
   };
   // the CAR chosen with the request fills the job order's spare parts / labor
   if (jo && r?.ccarId && !r.parts?.length) $("#ccarsel", main).onchange();
-  const fill = a => { if (!a) return; f.makeModel.value ||= a.description || ""; f.endUser.value ||= a.holder?.name || ""; f.office.value ||= a.holder?.office || a.location || ""; if (role() === "enduser") f.designation.value ||= S.account?.position || ""; f.lastRepair.value ||= lastText(lastRepairOf(a.id)); };
+  const vehicle = a => /^10706/.test(String(a?.accountCode || "")) || /vehicle|motor|truck|ambulance|car\b/i.test(String(a?.description || ""));
+  const showVeh = a => $$("[data-veh]", main).forEach(x => { x.hidden = !(vehicle(a) || x.querySelector("input")?.value); });
+  showVeh(asset);
+  const fill = a => { if (!a) return; showVeh(a); f.makeModel.value ||= a.makeModel || a.special?.makeModel || ""; f.endUser.value ||= a.holder?.name || ""; f.office.value ||= a.holder?.office || a.location || ""; if (role() === "enduser") f.designation.value ||= S.account?.position || ""; f.lastRepair.value ||= lastText(lastRepairOf(a.id)); };
   if (!r) { fill(asset); f.assetId && (f.assetId.onchange = () => { asset = assetById(f.assetId.value); carOpts(); ["makeModel", "endUser", "office", "lastRepair"].forEach(k => { f[k].value = ""; }); fill(asset); }); }
   f.onsubmit = e => {
     e.preventDefault();

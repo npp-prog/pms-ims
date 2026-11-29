@@ -147,14 +147,14 @@ export function form(main, [id]) {
   const draw = () => {
     lb.innerHTML = lines.map((l, i) => `<tr data-i="${i}">
       <td><select data-k="kind" class="w-sm">${opts([["equipment", "Equipment"], ["supplies", "Supplies"], ["services", "Services / Labor"]], l.kind)}</select></td>
-      <td><input data-k="description" class="w-lg" list="itemlist" autocomplete="off" value="${esc(l.description || "")}" placeholder="e.g. Laptop computer"><div class="xs muted" data-hint>${l.autoNo ? "Item No. from earlier deliveries" : ""}</div></td>
+      <td><input data-k="description" class="w-lg" list="itemlist" autocomplete="off" value="${esc(l.description || "")}" placeholder="What was delivered"><div class="xs muted" data-hint>${l.autoNo ? "Item No. from earlier deliveries" : ""}</div></td>
       <td><input data-k="stockNo" class="w-sm" list="itemnos" autocomplete="off" value="${esc(l.stockNo || "")}" placeholder="auto"></td>
       <td><textarea data-k="specs" class="w-md" placeholder="Brand, model, serial…">${esc(l.specs || "")}</textarea></td>
       <td><input data-k="unit" class="w-xs" value="${esc(l.unit || "")}"></td>
       <td><input data-k="qty" type="number" min="0" step="any" class="w-xs" value="${esc(l.qty ?? "")}"></td>
       <td><input data-k="unitCost" type="number" min="0" step="0.01" class="w-sm" value="${Number(l.unitCost) ? esc(l.unitCost) : ""}"></td>
       <td class="tot" data-amt>${num(lineAmount(l))}</td>
-      <td data-cat>${catBadge(suggestCategory(l.kind, l.unitCost, th))}</td>
+      <td data-cat>${l.kind === "equipment" && !(Number(l.unitCost) > 0) ? `<span class="muted">—</span>` : catBadge(suggestCategory(l.kind, l.unitCost, th))}</td>
       <td><button type="button" class="btn sm ghost" data-rm title="Remove">✕</button></td></tr>`).join("");
     $("#ltot", main).textContent = money(linesTotal(lines));
   };
@@ -167,7 +167,7 @@ export function form(main, [id]) {
     if (k === "description") { l.unitTouched = false; l.kindTouched = false; } // a different item: its own unit and type
     if (k === "description" || k === "stockNo") fillFromCatalog(l, tr, k);
     $("[data-amt]", tr).textContent = num(lineAmount(l));
-    $("[data-cat]", tr).innerHTML = catBadge(suggestCategory(l.kind, l.unitCost, th));
+    $("[data-cat]", tr).innerHTML = l.kind === "equipment" && !(Number(l.unitCost) > 0) ? `<span class="muted">—</span>` : catBadge(suggestCategory(l.kind, l.unitCost, th));
     $("#ltot", main).textContent = money(linesTotal(lines));
   });
   lb.addEventListener("click", e => { if (!e.target.closest("[data-rm]")) return; lines.splice(+e.target.closest("tr").dataset.i, 1); if (!lines.length) lines.push({ id: uid(), kind: "equipment", qty: 1 }); draw(); });

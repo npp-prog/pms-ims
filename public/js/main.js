@@ -116,7 +116,7 @@ function navGroups() {
     g.push({ label: "Issuance", icon: "issue", items: [can("issue") && ["issue", "For Issuance", c.issue], ["issuances", "PAR / ICS / RIS"]] });
     g.push({ label: "Property", icon: "myproperty", items: [["registry/ppe", "PPE Registry"], ["registry/sx", "Semi-Expendable Registry"], ["registry/stock", "Inventory Registry"], ["movements", "Transfers, Returns & Disposals"], ["repairs", "History of Repair", c.repairs]] });
     g.push({ label: "Construction in Progress", icon: "cip", items: [["cip", "CIP Projects"], ["swa", "SWA"]] });
-    g.push({ label: "Accounting", icon: "posted", items: [can("post") && ["posting", "For Posting", c.post], ["posted", "Posting Status"], ["depreciation", "Depreciation"], ["reconciliation", "TB Reconciliation"], ["reports", "Reports"]] });
+    g.push({ label: r === "gso" ? "Accounting & Reports" : "Accounting", icon: "posted", items: [can("post") && ["posting", "For Posting", c.post], ["posted", "Posting Status"], ["depreciation", "Depreciation"], ["reconciliation", "TB Reconciliation"], ["reports", "Reports"]] });
   }
   if (isAdmin()) g.push({ label: "Administration", icon: "settings", items: [["users", "Users & Roles", c.pending], ["import", "Data Import"], ["settings", "Settings"], ["audit", "Audit Trail"]] });
   g.push({ items: [["profile", "My Profile"]] });

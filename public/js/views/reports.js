@@ -69,7 +69,7 @@ function draw(main) {
         { label: "Office", render: ({ a }) => esc(a.office), sort: ({ a }) => a.office || "" },
         { label: "Supplier", render: ({ a }) => esc(a.supplier), sort: ({ a }) => a.supplier || "" },
         { label: "Amount", render: ({ a }) => num(a.total), sort: ({ a }) => a.total || 0, cls: "right", headCls: "right" },
-        { label: "Status", render: ({ a }) => esc(AIR_STATUS[a.status] || a.status), sort: ({ a }) => a.status },
+        { label: "Status", render: ({ a }) => `<span class="badge ${a.status === "cancelled" ? "b-bad" : a.status === "issued" ? "b-ok" : "b-info"}">${esc(AIR_STATUS[a.status] || a.status)}</span>`, sort: ({ a }) => a.status },
         { label: "PAR / ICS / RIS", render: ({ docs }) => `<span class="small">${docs.map(d => `${d.docType.toUpperCase()} ${esc(d.number)}`).join(", ") || "—"}</span>`, sort: ({ docs }) => docs.map(d => d.number).join(" ") },
         { label: "Posting", render: ({ ps }) => `${esc(POSTING_STATE[ps.state])} (${ps.posted}/${ps.total})`, sort: ({ ps }) => ps.state }
       ],
@@ -111,7 +111,7 @@ function accountability(out) {
       { label: "Acquired", render: a => fmtDate(a.dateAcquired), sort: a => a.dateAcquired || "" },
       { label: "Cost", render: a => num(a.cost), sort: a => a.cost, cls: "right", headCls: "right" },
       { label: "Carrying", render: a => num(carrying(a)), sort: a => carrying(a), cls: "right", headCls: "right" },
-      { label: "Status", render: a => esc(STATUS_NAMES[a.status] || a.status) }
+      { label: "Status", render: a => `<span class="badge ${a.status === "disposed" ? "b-bad" : a.status === "returned" ? "b-warn" : "b-ok"}">${esc(STATUS_NAMES[a.status] || a.status)}</span>` }
     ],
     empty: "No property matches.",
     footer: l => `<tr><td colspan="4" class="right">Total (${l.length})</td><td class="right">${money(l.reduce((t, a) => t + a.cost, 0))}</td><td class="right">${money(l.reduce((t, a) => t + carrying(a), 0))}</td><td></td></tr>`,
@@ -276,7 +276,7 @@ function docMonitor(main, out, tab) {
       { label: kind === "car" ? "Supplier" : "AIR", render: r => esc(r.detail), sort: r => r.detail },
       { label: "Items", render: r => r.items, sort: r => r.items, cls: "right", headCls: "right" },
       { label: "Amount", render: r => num(r.amount), sort: r => r.amount || 0, cls: "right", headCls: "right" },
-      { label: "Status", render: r => `${esc(r.status)}${r.ref ? `<div class="xs muted">${esc(r.ref)}</div>` : ""}`, sort: r => r.status }
+      { label: "Status", render: r => `<span class="badge ${r.status === "Posted" ? "b-ok" : r.status === "Cancelled" ? "b-bad" : "b-warn"}">${esc(r.status)}</span>${r.ref ? `<div class="xs muted">${esc(r.ref)}</div>` : ""}`, sort: r => r.status }
     ],
     empty: `No ${label} in this period.`,
     footer: list => `<tr><td colspan="6" class="right">Total</td><td class="right">${money(list.reduce((x, r) => x + (r.amount || 0), 0))}</td><td></td></tr>`

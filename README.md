@@ -280,6 +280,11 @@ in parts with a progress count; one cut off halfway leaves nothing behind.
 - **Delivery Reports:** a photo / invoice checklist; choosing a file attaches it; every problem in the form is
   listed at once; a unit cost can't be ₱0.
 - **Numbering** skips numbers already used (e.g. by records brought over from PMS) and takes the next free one.
+- **PAR / ICS to post whose items are already in the registry** (e.g. PAR / ICS brought over from PMS as Pending,
+  whose items also came over in the register): an item with the same Property / Item No. as a registry item is
+  shown as that one item, marked "PAR … to post", in the registries and Office Property; both item pages explain
+  the link; Accounting's posting matches them in advance, and after posting the registry item carries the PAR /
+  ICS. ID tags printed from such a PAR / ICS are the registry item's.
 - **Phones:** every list shows as cards (labels from the column headings) with Filters and Sort; record pages
   show Details first.
 - **Keyboard and screen readers (WCAG 2.1 AA):** rows, cards and sort headings work from the keyboard, fields

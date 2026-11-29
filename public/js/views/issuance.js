@@ -1,5 +1,5 @@
 // GSO issuance: PAR (PPE), ICS (Semi-Expendable) and RIS (supplies) issued from approved AIRs.
-import { S, can, role, settings, fundAirs, fundDocs, airById, docById, activeUsers } from "../state.js";
+import { S, can, role, settings, fundAirs, fundDocs, airById, docById, activeUsers, registryTwin } from "../state.js";
 import {
   $, $$, esc, toast, busy, money, num, qty, fmtDate, fmtDateTime, manilaToday, renderTable, confirmBox,
   docStatusBadge, downloadCSV, officeSelect, actionBar, nextSteps
@@ -240,7 +240,7 @@ export function detail(main, [id]) {
   }, () => [docHtml(d), "portrait"]);
   $("#renum", main) && ($("#renum", main).onclick = e => renumberDialog("doc", d, t.short, d.number, e.target));
   $("[data-printlink]", main) && ($("[data-printlink]", main).onclick = e => { e.preventDefault(); printForm(docHtml(d)); });
-  $("#tags", main) && ($("#tags", main).onclick = () => printTags(d.lines.map(l => S.d.assets.find(a => a.id === l.assetId)).filter(Boolean)));
+  $("#tags", main) && ($("#tags", main).onclick = () => printTags(d.lines.map(l => S.d.assets.find(a => a.id === l.assetId)).filter(Boolean).map(a => registryTwin(a) || a)));
   $("#cancel", main) && ($("#cancel", main).onclick = async e => {
     const v = await confirmBox({ title: `Cancel ${t.short} ${d.number}?`, body: `${d.airId ? "The quantities return to the AIR so they can be issued again." : d.origin === "pms" ? "Its item is cancelled too (it was never posted in the registry)." : "The items stay in the register, without this document."} The number stays used and the document is kept as Cancelled.`, fields: [{ name: "reason", label: "Reason", type: "textarea", required: true }], confirmText: `Cancel ${t.short}`, danger: true });
     if (v) busy(e.target, () => cancelDoc(d.id, v.reason), `${t.short} ${d.number} cancelled.`).catch(() => {});

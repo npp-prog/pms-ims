@@ -1,6 +1,7 @@
 // Live application state: Firestore listeners chosen by role.
 import { db, doc, collection, query, where, orderBy, limit, onSnapshot } from "./fb.js";
 import { DEFAULT_THRESHOLDS, DEFAULT_OFFICES, applyChartOfAccounts } from "./core/catalog.js";
+import { registryCandidates } from "./core/assets.js";
 
 export const S = {
   user: null, account: undefined, settings: null,
@@ -145,6 +146,21 @@ export const registeredAssets = () => S.d.assets.filter(inRegistry);
 export const fundAssets = () => S.d.assets.filter(a => a.fund === S.fund && inRegistry(a));
 /** Issued on a PAR / ICS in this fund, waiting for Accounting to post it. */
 export const awaitingPosting = () => S.d.assets.filter(a => a.fund === S.fund && a.status !== "cancelled" && !inRegistry(a));
+/**
+ * Items on a PAR / ICS that Accounting has not posted yet, which are already in the registry (e.g. PAR / ICS brought over
+ * from PMS as Pending, whose items came over in the register too): the registry item with the same Property / Item No.
+ * They are one piece of property, not two — Accounting matches them when posting ("Already in the registry?").
+ */
+export function registryTwin(a) {
+  if (!a || a.status === "cancelled" || !["par", "ics"].includes(a.source?.kind) || inRegistry(a) || !String(a.propertyNo || "").trim()) return null;
+  return registryCandidates(a, S.d.assets.filter(x => x.status !== "cancelled" && inRegistry(x))).find(c => c.exact)?.asset || null;
+}
+/** Registry item id → the not-yet-posted PAR / ICS items that are it (see registryTwin). */
+export function twinsByRegistryItem(list = S.d.assets) {
+  const m = new Map();
+  for (const a of list) { const t = registryTwin(a); if (t) m.set(t.id, [...(m.get(t.id) || []), a]); }
+  return m;
+}
 export const assetById = id => S.d.assets.find(a => a.id === id) || null;
 export const fundRuns = () => S.d.depr.filter(r => r.fund === S.fund);
 /** Active users for the "received by" pickers. */

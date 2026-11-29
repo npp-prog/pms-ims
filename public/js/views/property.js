@@ -1,6 +1,6 @@
 // Property register: PPE and semi-expendable records, their movements (PTR / ITR, PRS / RRSP, disposals)
 // and each record's property card with its depreciation.
-import { S, can, settings, fundAssets, assetById, activeUsers, inRegistry, awaitingPosting, docById, isAdmin } from "../state.js";
+import { S, can, settings, fundAssets, assetById, activeUsers, inRegistry, awaitingPosting, docById, isAdmin, registryTwin, twinsByRegistryItem } from "../state.js";
 import { officeSelect, $, $$, esc, busy, toast, money, num, qty, fmtDate, fmtDateTime, manilaToday, opts, renderTable, openModal, confirmBox, downloadCSV, actionBar, nextSteps } from "../ui.js";
 import { fundName, accountName, FUNDS } from "../core/catalog.js";
 import { accumAsOf, isDepreciable, periodOf, monthlyRate, TRANSFER_TYPES, DISPOSAL_MODES, checkMovement, movementDocType, impairmentAsOf, adjustedCostAsOf } from "../core/assets.js";
@@ -27,7 +27,9 @@ function registry(main, itemType) {
   const ppe = itemType === "ppe", runs = S.d.depr;
   // items issued on a PAR / ICS that Accounting has not posted are listed too ("Recorded by GSO, not yet posted"),
   // so their ID tags can be printed and attached on issuance
-  const rows = [...fundAssets(), ...awaitingPosting()].filter(a => a.itemType === itemType && a.status !== "cancelled");
+  const twins = twinsByRegistryItem(awaitingPosting());
+  const rows = [...fundAssets(), ...awaitingPosting().filter(a => !registryTwin(a))].filter(a => a.itemType === itemType && a.status !== "cancelled");
+  const toPost = a => (twins.get(a.id) || []).map(x => `${x.source.kind.toUpperCase()} ${x.source.number}`);
   const docNo = a => a.parIcs?.number || (["par", "ics"].includes(a.source?.kind) ? a.source.number : "") || "";
   const pending = a => !inRegistry(a);
   const title = ppe ? "Property, Plant & Equipment" : "Semi-Expendable Property";
@@ -35,7 +37,7 @@ function registry(main, itemType) {
   main.innerHTML = `<div class="page-head"><div><h1>${title}</h1></div>
     <div class="btn-row">
       ${canMove ? `<span class="small muted sel-hint" id="selhint">Tick items to transfer, return or dispose</span><button class="btn" data-mv="transfer" disabled>Transfer (${ppe ? "PTR" : "ITR"})</button><button class="btn" data-mv="return" disabled>Return (${ppe ? "PRS" : "RRSP"})</button><button class="btn danger" data-mv="dispose" disabled>Dispose</button>` : ""}</div></div>
-    ${(() => { const w = awaitingPosting().filter(a => a.itemType === itemType); return w.length ? `<div class="notice info">${w.length} item${w.length === 1 ? "" : "s"} issued on ${ppe ? "PAR" : "ICS"} (${money(w.reduce((t, a) => t + a.cost, 0))}) ${w.length === 1 ? "is" : "are"} not in the registry yet — ${w.length === 1 ? "it enters" : "they enter"} once Accounting posts the ${ppe ? "PAR" : "ICS"}. ${can("post") ? `<a href="#/posting">Open For Posting</a>` : ""}</div>` : ""; })()}
+    ${(() => { const w = awaitingPosting().filter(a => a.itemType === itemType && !registryTwin(a)); return w.length ? `<div class="notice info">${w.length} item${w.length === 1 ? "" : "s"} issued on ${ppe ? "PAR" : "ICS"} (${money(w.reduce((t, a) => t + a.cost, 0))}) ${w.length === 1 ? "is" : "are"} not in the registry yet — ${w.length === 1 ? "it enters" : "they enter"} once Accounting posts the ${ppe ? "PAR" : "ICS"}. ${can("post") ? `<a href="#/posting">Open For Posting</a>` : ""}</div>` : ""; })()}
     <div class="card" id="t"></div>
     <div class="btn-row end"><span class="small muted" style="align-self:center">Print the items listed (filters apply):</span><button class="btn sm" id="lc">Ledger Cards</button><button class="btn sm" id="pc">Property Cards</button><button class="btn sm" id="tg">ID tags (QR)</button><button class="btn sm" id="csv">CSV</button><button class="btn sm" id="pr">Register</button></div>`;
   const sel = new Set();
@@ -70,7 +72,7 @@ function registry(main, itemType) {
       { label: "Cost", render: a => money(a.cost), sort: a => a.cost, cls: "right", headCls: "right" },
       ...(ppe ? [{ label: "Carrying amount", render: a => money(a.cost - accum(a, runs)), sort: a => a.cost - accum(a, runs), cls: "right", headCls: "right" }] : []),
       { label: "Accountable officer", cls: "wrap mid", render: a => `${esc(a.holder?.name || "—")}<div class="xs muted">${esc(a.holder?.office || a.location || "")}</div>`, sort: a => a.holder?.name || "" },
-      { label: "Status", render: a => pending(a) ? `<span class="badge b-warn">Recorded by GSO, not yet posted</span>` : statusBadge(a.status), sort: a => pending(a) ? "pending" : a.status }
+      { label: "Status", render: a => pending(a) ? `<span class="badge b-warn">Recorded by GSO, not yet posted</span>` : `${statusBadge(a.status)}${toPost(a).length ? `<div><span class="badge b-warn" title="Accounting matches it to this item when posting">${esc(toPost(a).join(", "))} to post</span></div>` : ""}`, sort: a => pending(a) ? "pending" : a.status }
     ],
     empty: `No ${ppe ? "PPE" : "semi-expendable"} records in this fund yet.`,
     footer: list => `<tr><td colspan="${canMove ? 7 : 6}" class="right">Total</td><td class="right">${money(list.reduce((s, a) => s + a.cost, 0))}</td>${ppe ? `<td class="right">${money(list.reduce((s, a) => s + a.cost - accum(a, runs), 0))}</td>` : ""}<td colspan="2"></td></tr>`,
@@ -99,7 +101,8 @@ const hasFiles = a => attachmentsOf([{ type: "asset", id: a.id }, ...[a.source?.
 /* ---------------- End-User: my property ---------------- */
 export function mine(main) {
   const office = S.account?.office || "";
-  const rows = S.d.assets.filter(a => ["active", "returned"].includes(a.status));
+  // one row per piece of property: an item on a PAR / ICS not yet posted that is already in the registry shows as that item
+  const rows = S.d.assets.filter(a => ["active", "returned"].includes(a.status) && !registryTwin(a));
   const isMine = a => a.custodianUid === S.user.uid;
   main.innerHTML = `<div class="page-head"><div><h1>Office Property</h1></div></div>
     ${office ? "" : `<div class="notice warn">Your account has no office yet, so only property under your own name is shown. Ask an administrator to set your office.</div>`}
@@ -147,12 +150,15 @@ export function detail(main, [id]) {
   const dh = ppe ? deprHistory(a, runs) : [];
   const ad = ppe ? accumAsOf(a, per, runs) : 0, imp = impairmentAsOf(a, per);
   const registered = inRegistry(a), srcDoc = registered ? null : docById(a.source?.docId);
+  const twin = registryTwin(a), twinOf = registered ? (twinsByRegistryItem().get(a.id) || []) : [];
   const onHand = ["active", "returned"].includes(a.status) && registered, acct = can("post") && registered, gso = can("issue");
   const g = specialGroup(a.accountCode), log = activityLog(a);
   const link = (u, t) => u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>` : "";
-  main.innerHTML = `<div class="page-head"><div><h1>${esc(a.description)}</h1><p>${ppe ? "Property No." : "Item No."} ${esc(a.propertyNo || "—")} · ${esc(fundName(a.fund))} · ${ppe ? "PPE" : "Semi-expendable"}</p></div><div class="btn-row">${(registered || a.status === "cancelled" ? statusBadge(a.status) : `<span class="badge b-warn">Awaiting Accounting posting</span>`)}</div></div>
+  main.innerHTML = `<div class="page-head"><div><h1>${esc(a.description)}</h1><p>${ppe ? "Property No." : "Item No."} ${esc(a.propertyNo || "—")} · ${esc(fundName(a.fund))} · ${ppe ? "PPE" : "Semi-expendable"}</p></div><div class="btn-row">${(registered || a.status === "cancelled" ? statusBadge(a.status) : twin ? `<span class="badge b-info">In the registry — ${esc(a.source.kind.toUpperCase())} to post</span>` : `<span class="badge b-warn">Awaiting Accounting posting</span>`)}</div></div>
     ${a.matchedTo ? (m => `<div class="notice info"><b>Matched to an item already in the registry.</b> When Accounting posted ${esc(a.source.kind.toUpperCase())} <a href="#/issuances/${esc(a.source.docId)}">${esc(a.source.number)}</a>, this line was matched to <a href="#/assets/${esc(a.matchedTo)}">${esc(m?.propertyNo || m?.description || "the registry item")}</a>, which now carries the ${esc(a.source.kind.toUpperCase())}; this record is set aside so nothing is counted twice.</div>`)(assetById(a.matchedTo)) : ""}
-    ${registered ? "" : `<div class="notice warn"><b>Not in the registry yet.</b> This item was issued on ${esc(a.source.kind.toUpperCase())} <a href="#/issuances/${esc(a.source.docId)}">${esc(a.source.number)}</a>${srcDoc?.status === "cancelled" ? ", which was cancelled" : ""}; it enters the ${ppe ? "PPE" : "Semi-Expendable"} Registry once Accounting posts that ${esc(a.source.kind.toUpperCase())}. Until then it can't be transferred, returned, disposed of, revalued or depreciated.</div>`}
+    ${twin ? `<div class="notice info"><b>Already in the registry</b> as <a href="#/assets/${esc(twin.id)}">${esc(twin.propertyNo || twin.description)}</a>${twin.holder?.name ? ` (${esc(twin.holder.name)})` : ""}. This item came on ${esc(a.source.kind.toUpperCase())} <a href="#/issuances/${esc(a.source.docId)}">${esc(a.source.number)}</a>, which Accounting has not posted yet: when it is posted, Accounting matches it to that registry item, which then carries the ${esc(a.source.kind.toUpperCase())} and its accountable officer — it is one item, not two. Work on the registry item.</div>`
+      : twinOf.length ? `<div class="notice info"><b>${esc(twinOf.map(x => `${x.source.kind.toUpperCase()} ${x.source.number}`).join(", "))} to post.</b> ${twinOf.length === 1 ? "This item is also on a PAR / ICS" : "This item is also on PAR / ICS"} that Accounting has not posted yet (${twinOf.map(x => `<a href="#/issuances/${esc(x.source.docId)}">${esc(x.source.kind.toUpperCase())} ${esc(x.source.number)}</a>`).join(", ")}). When it is posted, Accounting matches it to this item, which then carries the ${twinOf.length === 1 ? esc(twinOf[0].source.kind.toUpperCase()) : "document"} and its accountable officer.</div>` : ""}
+    ${registered || twin ? "" : `<div class="notice warn"><b>Not in the registry yet.</b> This item was issued on ${esc(a.source.kind.toUpperCase())} <a href="#/issuances/${esc(a.source.docId)}">${esc(a.source.number)}</a>${srcDoc?.status === "cancelled" ? ", which was cancelled" : ""}; it enters the ${ppe ? "PPE" : "Semi-Expendable"} Registry once Accounting posts that ${esc(a.source.kind.toUpperCase())}. Until then it can't be transferred, returned, disposed of, revalued or depreciated.</div>`}
     <div class="card" id="acts-card"><div class="btn-row" id="acts">
       <button class="btn sm" id="lc">Print Ledger Card</button>${isAdmin() && a.status !== "cancelled" ? `<button class="btn sm" id="cardref">Edit card reference</button>` : ""}<button class="btn sm" id="pc">Print Property Card</button><button class="btn sm" id="tag">ID tag (QR)</button>
       ${(gso || acct) && a.status !== "cancelled" ? `<button class="btn sm" id="edit">Correct record</button>` : ""}

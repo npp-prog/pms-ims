@@ -641,3 +641,28 @@ body.side-collapsed .side-foot { display: none; }
 .privacy-standalone .pt-head { display: flex; align-items: center; gap: .8rem; padding-bottom: 1.2rem; margin-bottom: 1.6rem; border-bottom: 1px solid var(--line); }
 .privacy-standalone .pt-head img { width: 42px; height: 42px; } .privacy-standalone .pt-head > div { flex: 1; min-width: 0; }
 .privacy-standalone .pt-head b { display: block; font-size: 1.05rem; } .privacy-standalone .pt-head span { color: var(--muted); font-size: .8rem; }
+
+/* Buttons and boxes line up (as in the DMS): in item tables every cell's content is centred on the row, boxes inside
+   tables are 38 px and the small buttons beside them 32 px (the DMS's small size), so a button, a box and plain text in a row share one middle line. */
+.btn.sm { min-height: 32px; padding: .28rem .7rem; font-size: .83rem; border-radius: 8px; }
+.lines td { vertical-align: middle; }
+.lines td input:not([type=checkbox]):not([type=radio]):not([type=file]), .lines td select { min-height: 38px; padding-top: .32rem; padding-bottom: .32rem; }
+.lines td textarea { min-height: 38px; padding-top: .45rem; padding-bottom: .45rem; }
+.lines td .btn { min-height: 32px; padding: .28rem .7rem; font-size: .83rem; border-radius: 8px; }
+.main td .btn-row { align-items: center; }
+/* Attach form on one line: Document, File, Attach — all three on the same bottom line (stacked on a phone). */
+.att-form { display: flex; flex-wrap: wrap; align-items: flex-end; }
+.att-form > div:nth-child(1) { flex: 1 1 150px; min-width: 0; } .att-form > div:nth-child(2) { flex: 2 1 220px; min-width: 0; }
+.att-form .att-go { flex: 0 0 auto; margin-left: auto; }
+.att-form .att-go .btn { min-height: 42px; }
+/* A file box the same height as the other boxes, its button a small button. */
+input[type=file] { min-height: 42px; padding: .3rem .4rem; border: 1px solid var(--line-2); border-radius: 10px; background: #fff; font-size: .86rem; color: var(--muted); }
+input[type=file]::file-selector-button { min-height: 30px; margin-right: .6rem; padding: .2rem .7rem; border: 1px solid var(--line-2); border-radius: 8px; background: #fff; color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+input[type=file]::file-selector-button:hover { background: var(--hover); }
+/* The total beside Save / Issue sits on the buttons' middle line. */
+.modal-actions { align-items: center; }
+/* A document's action buttons fill each row evenly instead of leaving ragged rows. */
+#acts > .btn, .btn-row:has(> #print) > .btn { flex: 1 1 auto; }
+.page-head .btn-row > .btn { flex: none; }
+/* On a phone, a form's buttons share the width evenly. */
+@media (max-width: 600px) { .modal-actions > .btn { flex: 1 1 auto; } }

@@ -34,13 +34,17 @@ function registry(main, itemType) {
   const canMove = can("issue");
   main.innerHTML = `<div class="page-head"><div><h1>${title}</h1></div>
     <div class="btn-row">
-      ${canMove ? `<button class="btn" data-mv="transfer" disabled>Transfer (${ppe ? "PTR" : "ITR"})</button><button class="btn" data-mv="return" disabled>Return (${ppe ? "PRS" : "RRSP"})</button><button class="btn danger" data-mv="dispose" disabled>Dispose</button>` : ""}</div></div>
+      ${canMove ? `<span class="small muted sel-hint" id="selhint">Tick items to transfer, return or dispose</span><button class="btn" data-mv="transfer" disabled>Transfer (${ppe ? "PTR" : "ITR"})</button><button class="btn" data-mv="return" disabled>Return (${ppe ? "PRS" : "RRSP"})</button><button class="btn danger" data-mv="dispose" disabled>Dispose</button>` : ""}</div></div>
     ${(() => { const w = awaitingPosting().filter(a => a.itemType === itemType); return w.length ? `<div class="notice info">${w.length} item${w.length === 1 ? "" : "s"} issued on ${ppe ? "PAR" : "ICS"} (${money(w.reduce((t, a) => t + a.cost, 0))}) ${w.length === 1 ? "is" : "are"} not in the registry yet — ${w.length === 1 ? "it enters" : "they enter"} once Accounting posts the ${ppe ? "PAR" : "ICS"}. ${can("post") ? `<a href="#/posting">Open For Posting</a>` : ""}</div>` : ""; })()}
     <div class="card" id="t"></div>
     <div class="btn-row end"><span class="small muted" style="align-self:center">Print the items listed (filters apply):</span><button class="btn sm" id="lc">Ledger Cards</button><button class="btn sm" id="pc">Property Cards</button><button class="btn sm" id="tg">ID tags (QR)</button><button class="btn sm" id="csv">CSV</button><button class="btn sm" id="pr">Register</button></div>`;
   const sel = new Set();
   const t = renderTable($("#t", main), {
-    id: "assets-" + itemType, rows, pageSize: 50, defaultSort: canMove ? 1 : 2, // Property No. (with the checkbox column) / Description, as before the PAR / ICS No. column
+    id: "assets-" + itemType, rows, pageSize: 50, showFilters: 1, cls: "compact",
+    // on a phone: one card per item
+    card: a => `<div class="mtop">${canMove && ["active", "returned"].includes(a.status) && !pending(a) ? `<input type="checkbox" data-nodirty data-sel="${esc(a.id)}" ${sel.has(a.id) ? "checked" : ""} aria-label="Select ${esc(a.propertyNo || a.description)}">` : ""}<b>${esc(a.propertyNo || "—")}</b>${pending(a) ? `<span class="badge b-warn">Not yet posted</span>` : statusBadge(a.status)}</div>
+      <div class="mdesc">${esc(a.description)}</div>
+      <div class="mrow"><span>${esc(a.holder?.name || "—")}<small>${esc(a.holder?.office || a.location || "")}</small></span><b>${money(a.cost)}</b></div>`, defaultSort: canMove ? 1 : 2, // Property No. (with the checkbox column) / Description, as before the PAR / ICS No. column
     searchText: a => `${a.propertyNo} ${a.description} ${a.specs} ${a.holder?.name} ${a.holder?.office} ${a.location} ${a.source?.number}`,
     searchPlaceholder: "Property no., item, officer, office, PAR/ICS",
     filters: [
@@ -59,20 +63,20 @@ function registry(main, itemType) {
       ...(canMove ? [{ label: "", render: a => ["active", "returned"].includes(a.status) && !pending(a) ? `<input type="checkbox" data-nodirty data-sel="${esc(a.id)}" ${sel.has(a.id) ? "checked" : ""}>` : "" }] : []),
       { label: ppe ? "Property No." : "Item No.", render: a => `<b>${esc(a.propertyNo || "—")}</b>${hasFiles(a) ? ` <span class="badge b-ok" title="Signed PAR / ICS or other attachments on file">Attached</span>` : ""}<div class="xs muted">${esc(sourceText(a))}</div>`, sort: a => a.propertyNo || "" },
       { label: ppe ? "PAR No." : "ICS No.", render: a => esc(docNo(a) || "—"), sort: a => docNo(a) },
-      { label: "Description", render: a => `${esc(a.description)}<div class="xs muted">${esc(a.accountCode)} ${esc(accountName(a.accountCode))}</div>`, sort: a => a.description },
-      { label: "Specification", render: a => `<span class="small">${esc(a.specs || "")}</span>`, sort: a => a.specs || "" },
+      { label: "Description", cls: "wrap wide", render: a => `${esc(a.description)}<div class="xs muted one" title="${esc(a.accountCode)} ${esc(accountName(a.accountCode))}">${esc(a.accountCode)} ${esc(accountName(a.accountCode))}</div>`, sort: a => a.description },
+      { label: "Specification", cls: "wrap", render: a => `<span class="small">${esc(a.specs || "")}</span>`, sort: a => a.specs || "" },
       { label: "Acquired", render: a => fmtDate(a.dateAcquired), sort: a => a.dateAcquired || "" },
       { label: "Qty", render: a => `${qty(a.qty)} ${esc(a.unit)}`, cls: "right" },
       { label: "Cost", render: a => money(a.cost), sort: a => a.cost, cls: "right", headCls: "right" },
       ...(ppe ? [{ label: "Carrying amount", render: a => money(a.cost - accum(a, runs)), sort: a => a.cost - accum(a, runs), cls: "right", headCls: "right" }] : []),
-      { label: "Accountable officer", render: a => `${esc(a.holder?.name || "—")}<div class="xs muted">${esc(a.holder?.office || a.location || "")}</div>`, sort: a => a.holder?.name || "" },
+      { label: "Accountable officer", cls: "wrap mid", render: a => `${esc(a.holder?.name || "—")}<div class="xs muted">${esc(a.holder?.office || a.location || "")}</div>`, sort: a => a.holder?.name || "" },
       { label: "Status", render: a => pending(a) ? `<span class="badge b-warn">Recorded by GSO, not yet posted</span>` : statusBadge(a.status), sort: a => pending(a) ? "pending" : a.status }
     ],
     empty: `No ${ppe ? "PPE" : "semi-expendable"} records in this fund yet.`,
     footer: list => `<tr><td colspan="${canMove ? 7 : 6}" class="right">Total</td><td class="right">${money(list.reduce((s, a) => s + a.cost, 0))}</td>${ppe ? `<td class="right">${money(list.reduce((s, a) => s + a.cost - accum(a, runs), 0))}</td>` : ""}<td colspan="2"></td></tr>`,
     onRow: a => { location.hash = `#/assets/${a.id}`; }
   });
-  const sync = () => $$("[data-mv]", main).forEach(b => { b.disabled = !sel.size; });
+  const sync = () => { $$("[data-mv]", main).forEach(b => { b.disabled = !sel.size; }); const h = $("#selhint", main); if (h) h.textContent = sel.size ? `${sel.size} selected` : "Tick items to transfer, return or dispose"; };
   $("#t", main).addEventListener("click", e => { const c = e.target.closest("[data-sel]"); if (!c) return; c.checked ? sel.add(c.dataset.sel) : sel.delete(c.dataset.sel); sync(); });
   $$("[data-mv]", main).forEach(b => b.onclick = () => { const list = [...sel].map(assetById).filter(Boolean); movementModal(b.dataset.mv, list); });
   $("#lc", main).onclick = () => printCards(t.rows(), "ledger");

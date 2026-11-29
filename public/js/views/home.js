@@ -21,7 +21,7 @@ function greeting() {
   const h = Number(new Date().toLocaleString("en-US", { hour: "numeric", hour12: false, timeZone: "Asia/Manila" }));
   return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
 }
-const row = (icon, cls, title, sub, n, href) => `<li><a href="${esc(href)}"><span class="ic ${cls}">${icon}</span><span class="t"><b>${esc(title)}</b><span>${esc(sub)}</span></span><span class="n">${n}</span></a></li>`;
+const row = (icon, cls, title, sub, n, href, verb = "Open") => `<li><a href="${esc(href)}"><span class="ic ${cls}">${icon}</span><span class="t"><b>${esc(title)}</b><span>${esc(sub)}</span></span><span class="btn sm go">${esc(verb)} · ${n}</span></a></li>`;
 const yearOf = d => String(d || "").slice(0, 4);
 
 export function dashboard(main) {
@@ -32,15 +32,15 @@ export function dashboard(main) {
   const oldestInspect = airs.filter(a => a.status === "submitted").sort((a, b) => (a.submittedAt?.seconds || 0) - (b.submittedAt?.seconds || 0))[0];
 
   const items = [
-    isAdmin() && c.pending && row(I.user, "red", "Registrations to approve", "New accounts waiting for a role", c.pending, "#/users"),
-    c.returned && row(I.back, "red", "Delivery Reports returned to you", "Correct and resubmit to the GSO", c.returned, "#/airs"),
-    c.drafts && row(I.doc, "", "Draft Delivery Reports", "Not yet submitted to the GSO", c.drafts, "#/airs"),
-    c.repairsReturned && row(I.back, "red", "Repairs returned to you", "Correct the repair record and send it again", c.repairsReturned, "#/repairs"),
-    c.repairs && row(I.check, "blue", "Repairs waiting for the GSO", "Pre- and post-repair inspections, and posted repairs to verify", c.repairs, "#/repairs"),
-    c.inspect && row(I.check, "blue", "Delivery Reports for inspection", oldestInspect ? `Oldest: from ${oldestInspect.office}, ${oldestInspect.supplier}` : "", c.inspect, "#/inspect"),
-    c.issue && row(I.box, "", "AIRs for issuance", "Issue PAR, ICS or RIS for the approved items", c.issue, "#/issue"),
-    deprDue() && row(I.book, "", "Depreciation to post", deprDue(), "1", "#/depreciation"),
-    c.post && row(I.book, "green", "For posting", "AIRs with their PAR / ICS / RIS, and disposals, not yet posted in the registry", c.post, "#/posting")
+    isAdmin() && c.pending && row(I.user, "red", "Registrations to approve", "New accounts waiting for a role", c.pending, "#/users", "Approve"),
+    c.returned && row(I.back, "red", "Delivery Reports returned to you", "Correct and resubmit to the GSO", c.returned, "#/airs", "Correct"),
+    c.drafts && row(I.doc, "", "Draft Delivery Reports", "Not yet submitted to the GSO", c.drafts, "#/airs", "Open drafts"),
+    c.repairsReturned && row(I.back, "red", "Repairs returned to you", "Correct the repair record and send it again", c.repairsReturned, "#/repairs", "Correct"),
+    c.repairs && row(I.check, "blue", "Repairs waiting for the GSO", "Pre- and post-repair inspections, and posted repairs to verify", c.repairs, "#/repairs", "Inspect"),
+    c.inspect && row(I.check, "blue", "Delivery Reports for inspection", oldestInspect ? `Oldest: from ${oldestInspect.office}, ${oldestInspect.supplier}` : "", c.inspect, "#/inspect", "Inspect"),
+    c.issue && row(I.box, "", "AIRs for issuance", "Issue PAR, ICS or RIS for the approved items", c.issue, "#/issue", "Issue"),
+    deprDue() && row(I.book, "", "Depreciation to post", deprDue(), "1", "#/depreciation", "Post month"),
+    c.post && row(I.book, "green", "For posting", "AIRs with their PAR / ICS / RIS, and disposals, not yet posted in the registry", c.post, "#/posting", "Post")
   ].filter(Boolean);
 
   // KPI cards: [label, figure, hint, link, icon]
@@ -66,9 +66,7 @@ export function dashboard(main) {
   main.innerHTML = `
     <div class="home-head">${avatar(S.account, "lg")}<div><h1>${greeting()}${name ? `, ${esc(name)}` : ""}</h1>
       <p>${esc(ROLE_NAMES[r] || "")}${S.account?.office ? ` · ${esc(S.account.office)}` : ""} · ${esc(fundName(S.fund))}</p></div></div>
-    <div class="kpis">${glance.map(([l, v, h, href, ic]) => `<a class="kpi" href="${href}"><span class="top">${esc(l)}${ic}</span><span class="v">${esc(v)}</span><span class="h">${esc(h)}</span></a>`).join("")}</div>
     ${can("viewAll") ? `<div class="card search-card" data-nodirty><input type="search" id="gs" placeholder="Search everything: property no., item, officer, PAR / ICS / RIS, PTR, job order, AIR, CIP…" value="${esc(srch.q)}" autocomplete="off"><div id="gsr" class="search-hits"></div></div>` : ""}
-    <div class="steps">${flowSteps(r)}</div>
     <div class="home">
       <div>
         <div class="card"><div class="card-head"><h3>Needs your attention</h3><span class="small muted">${items.length ? `${items.length} item${items.length === 1 ? "" : "s"}` : ""}</span></div>
@@ -80,7 +78,8 @@ export function dashboard(main) {
         <div class="card"><div class="card-head"><h3>Recently issued</h3></div>
           <ul class="upcoming">${recentDocs.map(d => `<li><span class="when">${fmtDateTime(d.createdAt)}</span><a href="#/issuances/${d.id}">${esc(d.docType.toUpperCase())} ${esc(d.number)}</a> — ${esc(d.recipient?.name || "")} ${docStatusBadge(d)}</li>`).join("") || `<li class="muted">Nothing issued yet.</li>`}</ul></div>
       </div>
-    </div>`;
+    </div>
+    <div class="kpis strip">${glance.map(([l, v, h, href, ic]) => `<a class="kpi" href="${href}"><span class="top">${esc(l)}${ic}</span><span class="v">${esc(v)}</span><span class="h">${esc(h)}</span></a>`).join("")}</div>`;
   const gs = $("#gs", main);
   if (gs) {
     const show = () => { srch.q = gs.value; $("#gsr", main).innerHTML = hits(searchAll(gs.value, S.d, S.fund)); };
@@ -114,9 +113,4 @@ function deprDue() {
   return last < prev ? `${addMonths(last, 1)} is not yet posted` : "";
 }
 
-function flowSteps(r) {
-  const st = [["End-User", "Encodes the Delivery Report"], ["GSO", "Inspects: AIR or CAR"], ["GSO", "Issues PAR / ICS / RIS"], ["Accounting", "Posts AIR, CAR, documents"]];
-  const mineIdx = { enduser: 0, gso: 1, accounting: 3 }[r];
-  return st.map(([w, t], i) => `<div class="${i === mineIdx || (r === "gso" && i === 2) ? "now" : ""}"><b>${i + 1}. ${esc(t)}</b>${esc(w)}</div>`).join("");
-}
 

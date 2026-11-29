@@ -666,3 +666,56 @@ input[type=file]::file-selector-button:hover { background: var(--hover); }
 .page-head .btn-row > .btn { flex: none; }
 /* On a phone, a form's buttons share the width evenly. */
 @media (max-width: 600px) { .modal-actions > .btn { flex: 1 1 auto; } }
+
+/* ---------- Five improvements (from the design review, the user's go-ahead) ---------- */
+/* 1. Compact registry rows: one line per value where it fits; the account name on one line (full name on hover). */
+.compact td { white-space: nowrap; }
+.compact td.wrap { white-space: normal; min-width: 180px; }
+.compact td .one { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 240px; }
+.compact td { padding-top: .5rem; padding-bottom: .5rem; }
+/* Extra filters folded behind "More filters". */
+.table-tools .f-more { display: none; }
+.more-open .table-tools .f-more { display: block; }
+.table-tools .more-f { align-self: flex-end; min-height: 42px; }
+.sel-hint { align-self: center; margin-right: .3rem; }
+/* 2. On a phone: one card per row, filters and sorting behind two buttons. */
+.phone-tools, .mcards { display: none; }
+@media (max-width: 700px) {
+  .has-cards .table-wrap { display: none; }
+  .has-cards .mcards { display: grid; gap: .6rem; margin-top: .4rem; }
+  .has-cards .phone-tools { display: flex; gap: .5rem; width: 100%; }
+  .has-cards .phone-tools > * { flex: 1 1 0; min-width: 0; }
+  .has-cards .table-tools .tf, .has-cards .table-tools .more-f { display: none; }
+  .has-cards.filters-open .table-tools .tf { display: block; }
+  .page-head .sel-hint { display: none; }
+}
+.mcard { border: 1px solid var(--line); border-radius: 12px; padding: .75rem .9rem; background: #fff; }
+.mcard.click { cursor: pointer; } .mcard.click:active { background: var(--hover); }
+.mcard .mtop { display: flex; align-items: center; gap: .55rem; font-size: .92rem; } .mcard .mtop .badge { margin-left: auto; }
+.mcard .mdesc { margin: .25rem 0 .5rem; color: var(--ink); }
+.mcard .mrow { display: flex; justify-content: space-between; align-items: flex-end; gap: .6rem; font-size: .86rem; color: var(--muted); }
+.mcard .mrow small { display: block; font-size: .76rem; } .mcard .mrow b { color: var(--ink); white-space: nowrap; }
+.mcards .empty { text-align: center; padding: 1.5rem 0; }
+/* 3. Dashboard: each task's button; the figures as one slim strip below. */
+.inbox .go { flex: none; pointer-events: none; }
+.inbox li:first-child .go { background: var(--primary); border-color: var(--primary); color: #fff; }
+.inbox li:hover .go { border-color: var(--primary); }
+.kpis.strip { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: #fff; margin: 0 0 1rem; }
+.kpis.strip .kpi { border: 0; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); border-radius: 0; box-shadow: none; padding: .7rem .9rem; margin: 0 -1px -1px 0; }
+.kpis.strip .kpi .v { font-size: 1.1rem; } .kpis.strip .kpi .top svg { display: none; }
+/* 4. Progress steps: finished ticked, the current one numbered and marked, the rest quiet. */
+.steps { gap: 0; counter-reset: step; flex-wrap: wrap; }
+.steps div { flex: 1 1 170px; background: #fff; border: 0; border-bottom: 3px solid var(--line); border-radius: 0; padding: .7rem .9rem .6rem 2.7rem; box-shadow: none; }
+.steps div::before { counter-increment: step; content: counter(step); position: absolute; left: .85rem; top: .72rem; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: .75rem; font-weight: 700; background: #f1f1f1; color: #888; }
+.steps div b { color: var(--muted); }
+.steps div.done { background: #fff; border-color: var(--gold); } .steps div.done::before { content: "✓"; background: var(--gold); color: #fff; } .steps div.done b { color: var(--ink); }
+.steps div.now { background: #fff; border-color: var(--primary); box-shadow: none; } .steps div.now::before { background: var(--primary); color: #fff; } .steps div.now b { color: var(--primary); }
+.steps div.now b::after { content: " · now"; font-weight: 600; font-size: .75rem; }
+.steps div.bad { background: #fff; border-color: var(--bad); } .steps div.bad::before { content: "!"; background: var(--bad); color: #fff; } .steps div.bad b { color: var(--bad); }
+/* 5. Readable for everyone (WCAG AA): the fund chip and the sidebar footer. */
+.fund-chip { background: #3a5f60; }
+.side-foot { color: #6b6b6b; }
+.compact th { white-space: normal; vertical-align: bottom; line-height: 1.25; }
+.compact th, .compact td { padding-left: .5rem; padding-right: .5rem; }
+.compact td.wrap { min-width: 0; } .compact td.wide { min-width: 160px; } .compact td.mid { min-width: 130px; } .compact td .one { max-width: 150px; }
+.main .compact th { letter-spacing: .03em; font-size: .68rem; }

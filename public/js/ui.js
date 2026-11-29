@@ -128,13 +128,21 @@ export function renderTable(el, cfg) {
   const st = (cfg.id && tableState.get(cfg.id)) || { q: "", sort: cfg.defaultSort ?? null, dir: cfg.defaultDir || 1, page: 0, filters: {} };
   if (cfg.id) tableState.set(cfg.id, st);
   const pageSize = cfg.pageSize || 25;
+  // cfg.showFilters: how many filters stay in view; the rest fold behind "More filters".
+  // cfg.card: on a phone, each row as a card (filters and sorting behind two buttons) instead of the wide table.
+  const shown = cfg.showFilters ?? Infinity, folded = Math.max(0, (cfg.filters || []).length - shown);
+  el.classList.toggle("has-cards", !!cfg.card); el.classList.toggle("more-open", !!st.moreOpen); el.classList.toggle("filters-open", !!st.filtersOpen);
+  if (cfg.cls) el.classList.add(...cfg.cls.split(" "));
   el.innerHTML = `
     <div class="table-tools">
       ${cfg.searchText ? `<div class="grow"><label>Search</label><input type="search" data-q data-nodirty placeholder="${esc(cfg.searchPlaceholder || "Search")}"></div>` : ""}
-      ${(cfg.filters || []).map(f => `<div><label>${esc(f.label)}</label><select data-f="${esc(f.key)}" data-nodirty>${opts(f.options, f.value ?? "", "All")}</select></div>`).join("")}
+      ${(cfg.filters || []).map((f, i) => `<div class="tf${i >= shown ? " f-more" : ""}"><label>${esc(f.label)}</label><select data-f="${esc(f.key)}" data-nodirty>${opts(f.options, f.value ?? "", "All")}</select></div>`).join("")}
+      ${folded ? `<button type="button" class="btn more-f" data-more aria-expanded="${!!st.moreOpen}"></button>` : ""}
+      ${cfg.card ? `<div class="phone-tools"><button type="button" class="btn" data-fbtn></button><select data-sortsel data-nodirty aria-label="Sort by">${cfg.columns.map((c, i) => c.sort ? `<option value="${i}">Sort · ${esc(c.label)}</option>` : "").join("")}</select></div>` : ""}
       ${cfg.tools || ""}
     </div>
     <div class="table-wrap"><table><thead><tr>${cfg.columns.map((c, i) => `<th class="${c.sort ? "sortable" : ""} ${c.headCls || ""}" data-i="${i}">${esc(c.label)}</th>`).join("")}</tr></thead><tbody></tbody><tfoot></tfoot></table></div>
+    ${cfg.card ? `<div class="mcards"></div>` : ""}
     <div class="pager"></div>`;
   if (fresh) (cfg.filters || []).forEach(f => { if (f.value) st.filters[f.key] = f.value; });
   const q0 = $("[data-q]", el); if (q0) q0.value = st.qText ?? st.q;
@@ -153,6 +161,16 @@ export function renderTable(el, cfg) {
     $("tbody", el).innerHTML = view.length ? view.map((r, i) => `<tr data-r="${i}" class="${cfg.onRow ? "click" : ""}">${cfg.columns.map(c => `<td class="${c.cls || ""}">${c.render ? c.render(r) : esc(r[c.key])}</td>`).join("")}</tr>`).join("")
       : `<tr><td colspan="${cfg.columns.length}" class="empty">${esc(rows.length ? "No records match these filters." : cfg.empty || "No records yet.")}</td></tr>`;
     $("tfoot", el).innerHTML = cfg.footer && list.length ? cfg.footer(list) : "";
+    if (cfg.card) {
+      $(".mcards", el).innerHTML = view.length ? view.map((r, i) => `<div class="mcard${cfg.onRow ? " click" : ""}" data-r="${i}">${cfg.card(r)}</div>`).join("")
+        : `<p class="empty muted">${esc(rows.length ? "No records match these filters." : cfg.empty || "No records yet.")}</p>`;
+      if (cfg.onRow) $$(".mcard[data-r]", el).forEach(c => c.onclick = e => { if (!e.target.closest("button,a,input,select,label")) cfg.onRow(view[+c.dataset.r]); });
+      const on = (cfg.filters || []).filter(f => st.filters[f.key]).length;
+      $("[data-fbtn]", el).textContent = st.filtersOpen ? "Hide filters" : `Filters${on ? ` · ${on} on` : ""}`;
+      const ss = $("[data-sortsel]", el); if (ss && st.sort != null) ss.value = String(st.sort);
+    }
+    const mb = $("[data-more]", el);
+    if (mb) { const on = (cfg.filters || []).slice(shown).filter(f => st.filters[f.key]).length; mb.textContent = st.moreOpen ? "Fewer filters" : `More filters · ${folded}${on ? ` (${on} on)` : ""}`; mb.setAttribute("aria-expanded", String(!!st.moreOpen)); }
     $$("th", el).forEach((th, i) => { th.classList.toggle("asc", st.sort === i && st.dir === 1); th.classList.toggle("desc", st.sort === i && st.dir === -1); });
     if (cfg.onRow) $$("tbody tr[data-r]", el).forEach(tr => tr.onclick = e => { if (!e.target.closest("button,a,input,select")) cfg.onRow(view[+tr.dataset.r]); });
     $(".pager", el).innerHTML = list.length > pageSize
@@ -164,6 +182,9 @@ export function renderTable(el, cfg) {
   const q = $("[data-q]", el); if (q) q.oninput = () => { st.qText = q.value; st.q = q.value.trim().toLowerCase(); st.page = 0; draw(); };
   $$("[data-f]", el).forEach(s => s.onchange = () => { st.filters[s.dataset.f] = s.value; st.page = 0; draw(); });
   $$("th.sortable", el).forEach(th => th.onclick = () => { const i = +th.dataset.i; st.dir = st.sort === i ? -st.dir : 1; st.sort = i; draw(); });
+  const mb = $("[data-more]", el); if (mb) mb.onclick = () => { st.moreOpen = !st.moreOpen; el.classList.toggle("more-open", st.moreOpen); draw(); };
+  const fb = $("[data-fbtn]", el); if (fb) fb.onclick = () => { st.filtersOpen = !st.filtersOpen; el.classList.toggle("filters-open", st.filtersOpen); draw(); };
+  const ss = $("[data-sortsel]", el); if (ss) ss.onchange = () => { st.sort = +ss.value; st.dir = 1; draw(); };
   draw();
   return { rows: () => el.currentRows || [] };
 }

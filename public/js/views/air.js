@@ -151,7 +151,7 @@ export function form(main, [id]) {
       <td><textarea data-k="specs" class="w-md" placeholder="Brand, model, serial…">${esc(l.specs || "")}</textarea></td>
       <td><input data-k="unit" class="w-xs" value="${esc(l.unit || "")}"></td>
       <td><input data-k="qty" type="number" min="0" step="any" class="w-xs" value="${esc(l.qty ?? "")}"></td>
-      <td><input data-k="unitCost" type="number" min="0" step="0.01" class="w-sm" value="${esc(l.unitCost ?? "")}"></td>
+      <td><input data-k="unitCost" type="number" min="0" step="0.01" class="w-sm" value="${Number(l.unitCost) ? esc(l.unitCost) : ""}"></td>
       <td class="tot" data-amt>${num(lineAmount(l))}</td>
       <td data-cat>${catBadge(suggestCategory(l.kind, l.unitCost, th))}</td>
       <td><button type="button" class="btn sm ghost" data-rm title="Remove">✕</button></td></tr>`).join("");

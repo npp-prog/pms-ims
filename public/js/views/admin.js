@@ -41,21 +41,28 @@ function editUser(u) {
   if (u.id === S.user.uid) return toast("You can't change your own role or status. Ask another administrator.", "err");
   if (["admin", "superadmin"].includes(u.role) && !isSuper()) return toast("Only the Super Administrator can change an administrator's account.", "err");
   const roles = ROLES.filter(r => isSuper() || !["admin", "superadmin"].includes(r));
+  const pending = u.status === "pending";
   const m = openModal(`<h2>${esc(u.displayName || u.email)}</h2><p class="muted small">${esc(u.email)} · ${esc(u.office)} · ${esc(u.position)}${u.contact ? ` · ${esc(u.contact)}` : ""}</p>
     <form class="grid" id="uf">
       <div><label>Role</label><select name="role">${opts(roles.map(r => [r, ROLE_NAMES[r]]), roles.includes(u.role) ? u.role : "enduser")}</select><div class="xs muted" id="rh"></div></div>
       <div><label>Office</label><select name="office">${opts(settings().offices.includes(u.office) ? settings().offices : [...(u.office ? [[u.office, `${u.office} (not in the list)`]] : []), ...settings().offices], u.office, "Choose office")}</select>
         <div class="xs muted">End-Users see all property held by this office.</div></div>
-      <div><label>Status</label><select name="status">${opts([["active", "Active — can use the system"], ["pending", "Pending approval"], ["disabled", "Disabled"], ["declined", "Declined"]], u.status === "pending" ? "active" : u.status)}</select></div>
-      <div><label>Note to the user (shown if declined)</label><input name="note" value="${esc(u.note || "")}"></div>
-      <div class="modal-actions"><button type="button" class="btn" data-x>Cancel</button><button class="btn primary" type="submit">Save</button></div></form>`, { size: "narrow" });
-  const help = () => { $("#rh", m).textContent = ROLE_HELP[$("[name=role]", m).value]; };
+      ${pending ? `<div class="notice info">Waiting for approval. Check the role and the office, then approve — or decline with a note to the person.</div>`
+        : `<div><label>Status</label><select name="status">${opts([["active", "Active — can use the system"], ["pending", "Pending approval"], ["disabled", "Disabled"], ["declined", "Declined"]], u.status)}</select></div>`}
+      <div><label>Note to the person${pending ? " (shown if declined)" : " (shown if declined or disabled)"}</label><input name="note" value="${esc(u.note || "")}"></div>
+      <div class="modal-actions"><button type="button" class="btn" data-x>Cancel</button>${pending
+        ? `<button class="btn danger" type="submit" value="declined">Decline</button><button class="btn primary" type="submit" value="active" id="appr"></button>`
+        : `<button class="btn primary" type="submit">Save</button>`}</div></form>`, { size: "narrow" });
+  const help = () => { $("#rh", m).textContent = ROLE_HELP[$("[name=role]", m).value]; const a = $("#appr", m); if (a) a.textContent = `Approve as ${ROLE_NAMES[$("[name=role]", m).value]}`; };
   $("[name=role]", m).onchange = help; help();
   $("[data-x]", m).onclick = () => m.close();
   $("#uf", m).onsubmit = e => {
     e.preventDefault();
     const v = Object.fromEntries(new FormData(e.target).entries());
-    busy(e.submitter, async () => { await setUserAccess(u.id, v); m.close(); }, "Saved.").catch(() => {});
+    if (pending) v.status = e.submitter?.value || "active";
+    const who = u.displayName || u.email;
+    const msg = v.status === "active" && pending ? `${who} approved as ${ROLE_NAMES[v.role]}.` : v.status === "declined" && pending ? `${who}'s registration declined.` : `${who} saved.`;
+    busy(e.submitter, async () => { await setUserAccess(u.id, v); m.close(); }, msg).catch(() => {});
   };
 }
 

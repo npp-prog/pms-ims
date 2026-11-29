@@ -66,6 +66,9 @@ export function openModal(html, { size = "", onClose } = {}) {
   const first = m.querySelector("input:not([type=hidden]),select,textarea"); first && setTimeout(() => { if (!m.contains(document.activeElement)) first.focus(); }, 30);
   return m;
 }
+// an error line in a dialog clears as soon as a field is changed (it no longer describes what is on screen)
+document.addEventListener("input", e => { const m = e.target.closest?.(".modal"); if (m) m.querySelectorAll(".form-msg.err").forEach(x => { x.textContent = ""; }); }, true);
+document.addEventListener("change", e => { const m = e.target.closest?.(".modal"); if (m) m.querySelectorAll(".form-msg.err").forEach(x => { x.textContent = ""; }); }, true);
 export function closeModals() { $("#modal-root").innerHTML = ""; }
 document.addEventListener("keydown", e => { if (e.key === "Escape") { const last = $$("#modal-root .modal-back").at(-1); last && $(".x", last).click(); } });
 
@@ -113,7 +116,12 @@ export async function busy(btn, fn, okMsg) {
   const label = btn?.innerHTML;
   if (btn) { btn.disabled = true; btn.innerHTML = "Working…"; }
   try { const r = await fn(); if (okMsg) toast(okMsg, "ok"); return r; }
-  catch (e) { toast(e.message || String(e), "err"); throw e; }
+  catch (e) {
+    // inside a dialog with its own error line, the message goes there only (not again as a toast)
+    const line = btn?.closest?.(".modal")?.querySelector(".form-msg.err");
+    if (line) { line.textContent = e.message || String(e); line.setAttribute("role", "alert"); } else toast(e.message || String(e), "err");
+    throw e;
+  }
   finally { if (btn && btn.isConnected) { btn.disabled = false; btn.innerHTML = label; } }
 }
 

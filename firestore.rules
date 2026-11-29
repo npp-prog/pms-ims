@@ -106,11 +106,15 @@ service cloud.firestore {
     // Administrators may set the next number of a series (Settings → Document numbering).
     match /counters/{key} {
       allow read: if active();
-      allow create: if (active() && (request.resource.data.seq == 1
-          || (request.resource.data.type is string
-            && request.resource.data.seq == get(/databases/$(database)/documents/settings/app).data.get('numbering', {}).get(request.resource.data.type, {}).get('start', 1))))
+      // a new series starts at its starting number, or a little past it when those numbers are already used
+      // (records brought over from PMS): numbers already used are skipped, never gone back to
+      allow create: if (active() && request.resource.data.seq is int && request.resource.data.seq >= 1
+          && (request.resource.data.seq <= 401
+            || (request.resource.data.type is string
+              && request.resource.data.seq >= get(/databases/$(database)/documents/settings/app).data.get('numbering', {}).get(request.resource.data.type, {}).get('start', 1)
+              && request.resource.data.seq <= get(/databases/$(database)/documents/settings/app).data.get('numbering', {}).get(request.resource.data.type, {}).get('start', 1) + 400)))
         || (isAdmin() && request.resource.data.seq is int && request.resource.data.seq >= 0);
-      allow update: if (active() && request.resource.data.seq == resource.data.seq + 1)
+      allow update: if (active() && request.resource.data.seq is int && request.resource.data.seq > resource.data.seq && request.resource.data.seq <= resource.data.seq + 401)
         || (isAdmin() && request.resource.data.seq is int && request.resource.data.seq >= 0);
       allow delete: if false;
     }

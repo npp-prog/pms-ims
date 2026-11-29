@@ -174,7 +174,8 @@ export function validateAir(a) {
     if (!String(l.description || "").trim()) errs.push(`${n}: enter the description.`);
     if (!String(l.unit || "").trim()) errs.push(`${n}: enter the unit.`);
     if (!(Number(l.qty) > 0)) errs.push(`${n}: quantity must be more than zero.`);
-    if (!(Number(l.unitCost) >= 0) || l.unitCost === "" || l.unitCost == null) errs.push(`${n}: enter the unit cost.`);
+    // a blank unit cost is saved as 0 in a draft, so 0 counts as not entered (donated items are recorded at their fair value)
+    if (!(Number(l.unitCost) > 0) || l.unitCost === "" || l.unitCost == null) errs.push(`${n}: enter the unit cost (it can't be zero).`);
   });
   return errs;
 }

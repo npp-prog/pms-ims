@@ -41,6 +41,7 @@ test("AIR validation", () => {
   assert.match(validateAir({ ...ok, lines: [] })[0], /at least one item/);
   assert.match(validateAir({ ...ok, lines: [{ description: "x", unit: "pc", qty: 0, unitCost: 1 }] })[0], /quantity/);
   assert.match(validateAir({ ...ok, lines: [{ description: "x", unit: "pc", qty: 1, unitCost: "" }] })[0], /unit cost/);
+  assert.match(validateAir({ ...ok, lines: [{ description: "x", unit: "pc", qty: 1, unitCost: 0 }] })[0], /unit cost/);
   const insp = { inspection: { dateInspected: "2026-10-02", inspectedOk: true }, acceptance: { dateReceived: "2026-10-02", status: "complete" },
     lines: [{ category: "cons", accountCode: "10404010", stockNo: "OS-1" }] };
   assert.deepEqual(validateInspection(insp), []);

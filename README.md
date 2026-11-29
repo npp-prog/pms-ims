@@ -522,7 +522,7 @@ The default is the PMS / IMS format: `2026-10-0001`, and `SPLV-` / `SPHV-2026-10
 | `cipProjects/{id}` | CIP project | `billings[]` (by contract / by administration, matched SWA), status, `completed` (transfer to PPE) |
 | `swa/{id}` | Statement of Work Accomplished | SWA No., CIP No., cost, % done, `matched` |
 | `repairs/{id}` | repair job order | item, job order, supplier, `parts[]`, total, status (submitted / returned / verified) |
-| `counters/{fund_TYPE_period}` | numbering series | per fund, document and month / year / running series; increases by one inside a transaction; the admin can set the next number |
+| `counters/{fund_TYPE_period}` | numbering series | per fund, document and month / year / running series; moves forward inside a transaction, skipping numbers already used (e.g. by records brought over from PMS); the admin can set the next number |
 | `docNumbers/{fund_type_number}` | number used | claimed once, with the document, so no number is ever used twice |
 | `attachments/{id}` (+ `/chunks/{n}`) | attached document | label, file name, size, or link; the file in 600 KB pieces |
 | `invites/{email}` | person brought over from PMS | role, office, position; used on their first sign-in |

@@ -162,13 +162,15 @@ test("cancellation only before posting; accounting posts and unposts", async () 
   await assertFails(updateDoc(doc(ctx("acc"), "airs/A_APPR"), { posting: { posted: true }, status: "issued" }));
 });
 
-test("counters only move forward by one", async () => {
+test("counters only move forward (skipping numbers already used, at most 400 at a time)", async () => {
   const d = ctx("eu");
   await assertSucceeds(updateDoc(doc(d, "counters/GF_AIR_2026-10"), { seq: 4 }));
-  await assertFails(updateDoc(doc(d, "counters/GF_AIR_2026-10"), { seq: 9 }));
+  await assertSucceeds(updateDoc(doc(d, "counters/GF_AIR_2026-10"), { seq: 9 }));
   await assertFails(updateDoc(doc(d, "counters/GF_AIR_2026-10"), { seq: 3 }));
+  await assertFails(updateDoc(doc(d, "counters/GF_AIR_2026-10"), { seq: 2000 }));
   await assertSucceeds(setDoc(doc(d, "counters/GF_PAR_2026-11"), { seq: 1 }));
-  await assertFails(setDoc(doc(d, "counters/GF_RIS_2026-11"), { seq: 5 }));
+  await assertSucceeds(setDoc(doc(d, "counters/GF_RIS_2026-11"), { seq: 5 }));
+  await assertFails(setDoc(doc(d, "counters/GF_CAR_2026-11"), { seq: 5000 }));
   await assertFails(setDoc(doc(ctx("pend"), "counters/GF_ICS_2026-11"), { seq: 1 }));
 });
 
@@ -420,9 +422,10 @@ test("numbering: series start at 1 or at the administrator's starting number; nu
   await env.withSecurityRulesDisabled(async c => { await setDoc(doc(c.firestore(), "settings/app"), { entityName: "Candoni", numbering: { par: { start: 151 } } }); });
   const g = ctx("gso");
   await assertSucceeds(setDoc(doc(g, "counters/GF_PAR_2026-12"), { seq: 151, type: "par" }));
-  await assertFails(setDoc(doc(g, "counters/GF_RIS_2026-12"), { seq: 151, type: "ris" }), "RIS has no starting number set");
+  await assertFails(setDoc(doc(g, "counters/GF_RIS_2026-12"), { seq: 600, type: "ris" }), "RIS has no starting number set: at most 400 numbers skipped");
   await assertSucceeds(setDoc(doc(g, "counters/GF_RIS_2026-12"), { seq: 1, type: "ris" }));
-  await assertFails(updateDoc(doc(g, "counters/GF_PAR_2026-12"), { seq: 200 }));
+  await assertFails(updateDoc(doc(g, "counters/GF_PAR_2026-12"), { seq: 700 }), "at most 400 numbers skipped at once");
+  await assertFails(updateDoc(doc(g, "counters/GF_PAR_2026-12"), { seq: 100 }), "never back");
   await assertSucceeds(updateDoc(doc(ctx("ad"), "counters/GF_PAR_2026-12"), { seq: 199 }), "an administrator sets the next number");
   await assertSucceeds(setDoc(doc(ctx("ad"), "counters/GF_AIR_2027"), { seq: 0 }));
   await assertSucceeds(setDoc(doc(g, "docNumbers/GF_par_2026-12-0151"), { number: "2026-12-0151", by: "gso" }));

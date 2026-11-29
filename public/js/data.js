@@ -49,12 +49,20 @@ async function readCounter(tx, fund, type, date, cls = "", manual = "") {
     const { key } = seriesKey(cfg, fund, type, date, cls);
     const ref = doc(db, "counters", key);
     const snap = await tx.get(ref);
-    const seq = snap.exists() ? (Number(snap.data().seq) || 0) + 1 : cfg.start;
-    out = { ref, seq, number: formatDocNo(cfg.format, { date, fund, cls, seq }) };
+    let seq = snap.exists() ? (Number(snap.data().seq) || 0) + 1 : cfg.start;
+    // a number already used (e.g. by records brought over from PMS) is skipped: the next free one is taken
+    for (let tries = 0; ; tries++) {
+      const number = formatDocNo(cfg.format, { date, fund, cls, seq });
+      const claim = doc(db, "docNumbers", `${fund}_${type}_${encodeURIComponent(number)}`);
+      if (!(await tx.get(claim)).exists() && !numberTaken(fund, type, number)) { out = { ref, seq, number, claim }; break; }
+      if (tries >= 400) throw fail(`The next ${DOC_LABEL[type]} numbers are all used. Type the number in the ${DOC_LABEL[type]} No. box, or ask the administrator to set the next number in Settings → Document numbering.`);
+      seq += 1;
+    }
+    return out;
   }
   out.claim = doc(db, "docNumbers", `${fund}_${type}_${encodeURIComponent(out.number)}`);
   if ((await tx.get(out.claim)).exists() || numberTaken(fund, type, out.number))
-    throw fail(`${DOC_LABEL[type]} No. ${out.number} is already used in this fund.${cfg.mode === "auto" ? " Ask the administrator to check the next number in Settings → Document numbering." : ""}`);
+    throw fail(`${DOC_LABEL[type]} No. ${out.number} is already used in this fund. Type another number, or leave the box blank to take the next free one.`);
   return out;
 }
 /** Writes the counter (automatic numbering) and the claim on the number. */

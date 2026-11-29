@@ -25,6 +25,8 @@ import "./a11y.js";
 const ICON = { menu: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>`,
   back: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>`,
   side: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 4v16"/></svg>`,
+  user: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></svg>`,
+  guide: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M8 7h8M8 11h6"/></svg>`,
   logout: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/></svg>` };
 // One line icon per menu entry (24px grid, 1.8 stroke), shown before the label.
 const P = {
@@ -213,8 +215,15 @@ function renderShell() {
           <div class="crumbs" id="crumbs"></div>
           <div class="spacer"></div>
           <span class="fund-chip" id="fund-chip"></span>
-          <a class="me" id="me" href="#/profile" title="My Profile"></a>
-          <button class="icon-btn" id="logout" title="Log out" aria-label="Log out">${ICON.logout}</button>
+          <div class="me-wrap" id="me-wrap">
+            <button type="button" class="me" id="me" aria-haspopup="menu" aria-expanded="false" aria-controls="me-menu"></button>
+            <div class="me-menu" id="me-menu" role="menu" hidden>
+              <div class="me-menu-head" id="me-head"></div>
+              <a role="menuitem" href="#/profile">${ICON.user}My Profile</a>
+              <a role="menuitem" href="#/guide">${ICON.guide}How to use PIMS</a>
+              <button type="button" role="menuitem" class="me-logout" id="logout">${ICON.logout}Log out</button>
+            </div>
+          </div>
         </header>
         <nav class="tab-bar no-print" id="tabbar" hidden></nav>
         <main class="main" id="main" tabindex="-1"></main>
@@ -225,6 +234,12 @@ function renderShell() {
   $("#skip").onclick = () => { const h = $("#main h1"); if (h) { h.tabIndex = -1; h.focus(); } else $("#main").focus(); };
   $("#collapse").onclick = () => setSideCollapsed(!document.body.classList.contains("side-collapsed"));
   $("#scrim").onclick = () => setNav(false);
+  // Your account (as in the DMS): the picture at the top right opens My Profile, How to use PIMS and Log out.
+  const meMenu = open => { $("#me-menu").hidden = !open; $("#me").setAttribute("aria-expanded", String(open)); };
+  $("#me").onclick = e => { e.stopPropagation(); meMenu($("#me-menu").hidden); };
+  $("#me-menu").onclick = e => { if (e.target.closest("a")) meMenu(false); };
+  document.addEventListener("click", e => { if ($("#me-menu") && !e.target.closest("#me-wrap")) meMenu(false); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && $("#me-menu") && !$("#me-menu").hidden) { meMenu(false); $("#me").focus(); } });
   $("#logout").onclick = async () => { if (!dirty || confirm("Leave without saving your changes?")) await signOut(auth); };
   $("#menu-btn").onclick = () => setNav(!document.body.classList.contains("nav-open"));
   $("#menu-btn").setAttribute("aria-expanded", "false"); $("#menu-btn").setAttribute("aria-controls", "side");
@@ -293,7 +308,9 @@ async function renderCurrent() {
 function updateChrome() {
   if (screen !== "shell") return;
   const acc = S.account || {};
-  const me = $("#me"); if (me) me.innerHTML = `${avatar(acc, "sm")}<div class="who"><div>${esc(acc.displayName || acc.email || "")}</div><div class="role">${esc(ROLE_NAMES[acc.role] || "")}</div></div>`;
+  const name = acc.displayName || acc.email || "";
+  const me = $("#me"); if (me) { me.innerHTML = avatar(acc, "sm"); me.title = `${name} · your account`; me.setAttribute("aria-label", `${name} · your account`); }
+  const mh = $("#me-head"); if (mh) mh.innerHTML = `${avatar(acc, "sm")}<div><b>${esc(name)}</b><span>${esc([acc.position, ROLE_NAMES[acc.role]].filter(Boolean).join(" · "))}</span>${acc.office ? `<span>${esc(acc.office)}</span>` : ""}</div>`;
   const fs = $("#fund-sel"); if (fs && fs.value !== S.fund) fs.value = S.fund;
   const fc = $("#fund-chip"); if (fc) fc.textContent = (FUNDS.find(f => f.code === S.fund) || {}).name || S.fund;
   // The menu (as in the DMS): the sidebar lists the main sections; a section's pages show as tabs above the page.

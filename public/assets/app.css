@@ -858,3 +858,27 @@ form:has(select[name=transferType] option[value="others"]:checked) [data-other] 
 
 /* Already recorded: suggested (not same-number) matches to check */
 .modal tr.check > td { background: var(--warn-bg); }
+
+/* Your account (as in the DMS): your picture at the top right; a click opens the menu */
+.topbar .me-wrap { position: relative; flex: none; }
+.topbar button.me { cursor: pointer; border: 0; background: none; padding: 0; border-radius: 99px; max-width: none; display: inline-flex; }
+.topbar button.me:hover { background: none; }
+.topbar button.me .avatar { width: 38px; height: 38px; font-size: .8rem; font-weight: 600; box-shadow: 0 0 0 2px #fff, 0 0 0 3px var(--line-2); }
+.topbar button.me[aria-expanded="true"] .avatar { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--primary); }
+.me-menu { position: absolute; right: 0; top: calc(100% + 8px); z-index: 80; width: 280px; background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+  box-shadow: 0 12px 34px -12px rgba(15, 23, 42, .3); padding: .4rem; display: flex; flex-direction: column; animation: me-in .14s ease-out; }
+.me-menu[hidden] { display: none; }
+@keyframes me-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+.me-menu-head { display: flex; gap: .7rem; align-items: center; padding: .6rem .6rem .7rem; border-bottom: 1px solid var(--line); margin-bottom: .3rem; }
+.me-menu-head .avatar { width: 44px; height: 44px; flex: none; background: var(--primary); color: #fff; }
+.me-menu-head > div { display: flex; flex-direction: column; min-width: 0; }
+.me-menu-head b { font-size: .95rem; color: var(--ink); overflow-wrap: anywhere; }
+.me-menu-head span { font-size: .78rem; color: var(--muted); line-height: 1.35; }
+.me-menu > a, .me-menu > button { display: flex; align-items: center; gap: .65rem; padding: .55rem .6rem; border-radius: 9px; border: 0; background: none; color: var(--ink);
+  font: inherit; font-size: .9rem; text-decoration: none; text-align: left; cursor: pointer; width: 100%; height: auto; }
+.me-menu > a:hover, .me-menu > button:hover { background: var(--hover); color: var(--ink); }
+.me-menu svg { width: 18px; height: 18px; color: var(--muted); flex: none; }
+.me-menu > .me-logout { border-top: 1px solid var(--line); border-radius: 0 0 9px 9px; margin-top: .3rem; color: var(--bad); }
+.me-menu > .me-logout:hover { color: var(--bad); }
+.me-logout svg { color: var(--bad); }
+@media (max-width: 480px) { .me-menu { position: fixed; left: 12px; right: 12px; top: 64px; width: auto; } }

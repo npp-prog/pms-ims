@@ -201,7 +201,7 @@ function renderShell() {
     <button class="skip" id="skip">Skip to main content</button>
     <div class="shell">
       <aside class="side" id="side" aria-label="Main">
-        <a class="side-brand" href="#/home"><img class="seal" src="assets/municipal-seal.png" alt=""><span class="brand"><b>PIMS</b><span>Property &amp; Inventory Management<br>Municipal Government of Candoni</span></span></a>
+        <a class="side-brand" href="#/home"><img class="seal" src="assets/municipal-seal.png" alt=""><span class="brand"><b>Property &amp; Inventory Management System</b><span>Municipal Government of Candoni</span></span></a>
         <div class="fund"><label for="fund-sel">Fund</label><select id="fund-sel" class="fund-select" data-nodirty>${opts(FUNDS.map(f => [f.code, f.name]), S.fund)}</select></div>
         <nav id="nav" class="side-nav"></nav>
         <div class="side-foot">Property and Inventory Management System · <a href="#/privacy">Privacy</a> · <a href="#/guide">How to use PIMS</a></div>

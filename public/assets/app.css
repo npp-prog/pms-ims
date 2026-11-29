@@ -882,3 +882,9 @@ form:has(select[name=transferType] option[value="others"]:checked) [data-other] 
 .me-menu > .me-logout:hover { color: var(--bad); }
 .me-logout svg { color: var(--bad); }
 @media (max-width: 480px) { .me-menu { position: fixed; left: 12px; right: 12px; top: 64px; width: auto; } }
+
+/* Sidebar name as in the DMS: the full name in bold (wraps), the LGU below */
+.side-brand { height: auto; min-height: 72px; padding: .9rem 1.3rem; }
+.side-brand .brand { white-space: normal; }
+.side-brand .brand b { line-height: 1.15; }
+.side-brand .brand span { display: block; margin-top: 2px; line-height: 1.25; }

@@ -37,9 +37,9 @@ export async function renderPublicTag(root, id, onSignIn) {
   try { const snap = await getDoc(doc(db, "assets", id)); a = snap.exists() ? snap.data() : null; } catch (e) { denied = e?.code === "permission-denied"; }
   const row = (k, v) => v ? `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>` : "";
   const STATUS = { active: "In use", returned: "Returned to the GSO", disposed: "Disposed" };
-  root.innerHTML = `<div class="center-screen"><div class="auth-box public-tag">
+  root.innerHTML = `<div class="center-screen" role="main"><div class="auth-box public-tag">
       <div class="pt-head"><img src="assets/municipal-seal.png" alt="Seal of the Municipality of Candoni"><div><b>PIMS</b><span>Property &amp; Inventory Management · Municipal Government of Candoni</span></div></div>
-      ${a ? `<h2>${esc(a.propertyNo || "No property number")}</h2><p class="muted" style="margin-top:-.2rem">${esc(a.description || "")}</p>
+      ${a ? `<h1 class="pt-no">${esc(a.propertyNo || "No property number")}</h1><p class="muted" style="margin-top:-.2rem">${esc(a.description || "")}</p>
         <dl class="kv">${row("Account", a.accountCode ? `${a.accountCode} ${accountName(a.accountCode)}` : "")}${row("Fund", a.fund ? fundName(a.fund) : "")}
           ${row("Type", a.itemType === "sx" ? "Semi-expendable property" : "Property, plant and equipment")}${row("Date acquired", a.dateAcquired ? fmtDate(a.dateAcquired) : "")}
           ${row("Accountable officer", a.holder?.name)}${row("Office", a.holder?.office)}${row("Location", a.location)}${row("Condition", a.condition)}${row("Status", STATUS[a.status] || a.status)}</dl>`
@@ -51,7 +51,7 @@ export async function renderPublicTag(root, id, onSignIn) {
 
 export function renderLogin(root, mode = "signin") {
   const create = mode === "create";
-  root.innerHTML = `<div class="auth">${hero()}
+  root.innerHTML = `<div class="auth" role="main">${hero()}
     <section class="auth-panel"><div class="auth-box">
       <h2>${create ? "Create your account" : "Sign in"}</h2>
       <p class="muted small" style="margin-top:0">${create ? "After creating your account, fill in your office details. An administrator approves your access." : "End-users, GSO, Accounting and administrators all sign in here."}</p>

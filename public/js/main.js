@@ -20,6 +20,7 @@ import * as Ccar from "./views/ccar.js";
 import * as Guide from "./views/guide.js";
 import * as Privacy from "./views/privacy.js";
 import { counts } from "./views/common.js";
+import "./a11y.js";
 
 const ICON = { menu: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>`,
   back: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>`,
@@ -53,10 +54,11 @@ const P = {
   audit: '<path d="M12 8v4l3 2"/><circle cx="12" cy="12" r="9"/>',
   profile: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'
 };
-const navLink = (href, icon, label, count, on) => `<a href="${href}" title="${esc(label)}" class="${on ? "active" : ""}"${on ? ` aria-current="page"` : ""}>${navIcon(icon)}<span class="lbl">${esc(label)}</span>${count ? `<span class="count" aria-label="${count} waiting">${count}</span>` : ""}</a>`;
+const navLink = (href, icon, label, count, on) => `<a href="${href}" title="${esc(label)}" class="${on ? "active" : ""}"${on ? ` aria-current="page"` : ""}>${navIcon(icon)}<span class="lbl">${esc(label)}</span>${count ? `<span class="count" aria-hidden="true">${count}</span><span class="sr-only"> (${count} waiting)</span>` : ""}</a>`;
 const lastPage = label => { try { return localStorage.getItem(`pim.sec.${label}`) || ""; } catch { return ""; } };
 const rememberPage = (label, k) => { try { localStorage.setItem(`pim.sec.${label}`, k); } catch { /* private window: not remembered */ } };
 const navIcon = k => `<svg class="nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[k] || P.home}</svg>`;
+let routedOnce = false;
 let screen = "", current = null, dirty = false, renderTimer = null, activeRole = null, wantLogin = false;
 /** A scanned QR tag (#/assets/<id>) opens a public view of the item for someone not signed in. */
 const publicTagId = () => (location.hash.match(/^#\/assets\/([A-Za-z0-9]+)$/) || [])[1] || "";
@@ -194,6 +196,7 @@ new MutationObserver(() => requestAnimationFrame(showActiveTabs)).observe(docume
 function renderShell() {
   screen = "shell";
   $("#app").innerHTML = `
+    <button class="skip" id="skip">Skip to main content</button>
     <div class="shell">
       <aside class="side" id="side" aria-label="Main">
         <a class="side-brand" href="#/home"><img class="seal" src="assets/municipal-seal.png" alt=""><span class="brand"><b>PIMS</b><span>Property &amp; Inventory Management<br>Municipal Government of Candoni</span></span></a>
@@ -213,12 +216,13 @@ function renderShell() {
           <a class="me" id="me" href="#/profile" title="My Profile"></a>
           <button class="icon-btn" id="logout" title="Log out" aria-label="Log out">${ICON.logout}</button>
         </header>
-        <div class="tab-bar no-print" id="tabbar" role="tablist" hidden></div>
+        <nav class="tab-bar no-print" id="tabbar" hidden></nav>
         <main class="main" id="main" tabindex="-1"></main>
       </div>
     </div>`;
   setSideCollapsed(sideCollapsed());
   $("#back").onclick = goBack;
+  $("#skip").onclick = () => { const h = $("#main h1"); if (h) { h.tabIndex = -1; h.focus(); } else $("#main").focus(); };
   $("#collapse").onclick = () => setSideCollapsed(!document.body.classList.contains("side-collapsed"));
   $("#scrim").onclick = () => setNav(false);
   $("#logout").onclick = async () => { if (!dirty || confirm("Leave without saving your changes?")) await signOut(auth); };
@@ -255,7 +259,11 @@ function route() {
   setNav(false);
   updateChrome();
   const y = restoreTo; restoreTo = null;
-  Promise.resolve(renderCurrent()).then(() => requestAnimationFrame(() => window.scrollTo(0, y || 0)));
+  const userNav = routedOnce; routedOnce = true;
+  Promise.resolve(renderCurrent()).then(() => requestAnimationFrame(() => {
+    window.scrollTo(0, y || 0); updateChrome();
+    if (userNav && !document.querySelector(".modal") && !$("#main").contains(document.activeElement)) { const h = $("#main h1"); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } }
+  }));
   window.scrollTo(0, 0);
   const b = $("#back"); if (b) b.hidden = !trail.length;
 }
@@ -302,8 +310,12 @@ function updateChrome() {
   if (bar) {
     bar.hidden = !g?.label;
     bar.setAttribute("aria-label", g?.label || "");
-    bar.innerHTML = g?.label ? g.items.map(([k, l, c]) => `<a href="#/${k}" role="tab" aria-selected="${active === k}" class="tab${active === k ? " on" : ""}">${esc(l)}${c ? `<span class="tab-count">${c}</span>` : ""}</a>`).join("") : "";
+    bar.innerHTML = g?.label ? g.items.map(([k, l, c]) => `<a href="#/${k}" class="tab${active === k ? " on" : ""}"${active === k ? ` aria-current="page"` : ""}>${esc(l)}${c ? `<span class="tab-count" aria-hidden="true">${c}</span><span class="sr-only"> (${c} waiting)</span>` : ""}</a>`).join("") : "";
   }
   const crumbs = $("#crumbs");
-  if (crumbs) crumbs.innerHTML = `<b>${esc(item?.[1] || g?.label || ({ guide: "How to use PIMS", privacy: "Privacy notice" })[current?.name] || "Dashboard")}</b>`;
+  const pageName = item?.[1] || g?.label || ({ guide: "How to use PIMS", privacy: "Privacy notice" })[current?.name] || "Dashboard";
+  if (crumbs) crumbs.innerHTML = `<b>${esc(pageName)}</b>`;
+  // the browser tab names the page (screen readers announce it on every page change)
+  const h1 = $("#main h1")?.innerText?.trim();
+  document.title = `${h1 && h1 !== pageName ? `${h1} · ` : ""}${pageName} · PIMS`;
 }

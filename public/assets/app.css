@@ -804,3 +804,23 @@ ul.timeline:empty::before { content: "No history recorded yet."; color: var(--mu
 .drcheck .checks li::before { content: "✗"; color: var(--bad); font-weight: 700; margin-right: .4rem; }
 .drcheck .checks li.ok::before { content: "✓"; color: var(--ok); }
 .notice.ok { background: var(--ok-bg); border-color: #b9dbdb; color: var(--ink); }
+
+
+/* ---------- Phase 4: keyboard and screen readers ---------- */
+.skip { position: fixed; left: 12px; top: -60px; z-index: 100; padding: .6rem 1rem; border-radius: 10px; background: var(--ink); color: #fff; border: 0; font-weight: 600; }
+.skip:focus { top: 12px; }
+/* visible focus on every control: selects, checkboxes, radios, rows, cards, headings */
+select:focus-visible, input[type=checkbox]:focus-visible, input[type=radio]:focus-visible, input[type=file]:focus-visible,
+tr.click:focus-visible, .mcard.click:focus-visible, th.sortable:focus-visible, summary:focus-visible { outline: 2px solid var(--gold-2) !important; outline-offset: 2px; }
+tr.click:focus-visible > td { background: var(--gold-soft); }
+.fund-select:focus-visible { outline: 2px solid var(--gold-2) !important; outline-offset: 2px; }
+/* placeholders and field borders readable (4.5:1 and 3:1) */
+::placeholder { color: #6b6b6b !important; opacity: 1; }
+input[type=text], input[type=email], input[type=password], input[type=number], input[type=date], input[type=month], input[type=tel], input[type=search], input[type=url], input:not([type]), select, textarea, input[type=file] { border-color: #8f8f8f; }
+/* error toasts stay until closed */
+#toasts div { position: relative; }
+#toasts div.err { padding-right: 2.4rem; }
+#toasts .tx { position: absolute; top: .35rem; right: .4rem; width: 28px; height: 28px; border: 0; border-radius: 8px; background: rgba(255,255,255,.12); color: #fff; font-size: 1.1rem; line-height: 1; cursor: pointer; }
+#toasts .tx:hover { background: rgba(255,255,255,.25); }
+.public-tag h1.pt-no { font-size: 1.4rem; margin: .4rem 0 0; }
+.form-msg ul { margin: .3rem 0 0; padding-left: 1.2rem; }

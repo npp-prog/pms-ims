@@ -67,7 +67,7 @@ privacy.deps = [];
 
 /** For someone not signed in: the notice with a way to sign in. */
 export function renderPublicPrivacy(root, onSignIn) {
-  root.innerHTML = `<div class="privacy-standalone"><div class="pt-head"><img src="assets/municipal-seal.png" alt="Seal of the Municipality of Candoni"><div><b>PIMS</b><span>Property &amp; Inventory Management · Municipal Government of Candoni</span></div>
+  root.innerHTML = `<div class="privacy-standalone" role="main"><div class="pt-head"><img src="assets/municipal-seal.png" alt="Seal of the Municipality of Candoni"><div><b>PIMS</b><span>Property &amp; Inventory Management · Municipal Government of Candoni</span></div>
     <button class="btn primary" id="pv-signin">Sign in</button></div>${privacyHtml()}</div>`;
   root.querySelector("#pv-signin").onclick = onSignIn;
 }

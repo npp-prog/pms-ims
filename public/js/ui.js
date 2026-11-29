@@ -47,8 +47,14 @@ export const catBadge = c => B({ ppe: "PPE", sx: "Semi-Exp.", cons: "Supplies", 
 export function toast(msg, kind = "") {
   const d = document.createElement("div");
   d.textContent = msg; if (kind) d.className = kind;
-  $("#toasts").appendChild(d);
-  setTimeout(() => d.remove(), kind === "err" ? 8000 : 4000);
+  // errors are announced at once and stay until closed; other messages pause while pointed at or focused
+  if (kind === "err") { d.setAttribute("role", "alert"); d.insertAdjacentHTML("beforeend", `<button class="tx" aria-label="Close this message">×</button>`); d.querySelector(".tx").onclick = () => d.remove(); }
+  const box = $("#toasts"); box.appendChild(d);
+  while (box.querySelectorAll("div.err").length > 3) box.querySelector("div.err").remove();
+  if (kind === "err") return;
+  let left = 4000, t0 = Date.now(), timer = setTimeout(() => d.remove(), left);
+  d.addEventListener("mouseenter", () => { clearTimeout(timer); left -= Date.now() - t0; });
+  d.addEventListener("mouseleave", () => { t0 = Date.now(); timer = setTimeout(() => d.remove(), Math.max(1200, left)); });
 }
 
 export function openModal(html, { size = "", onClose } = {}) {
@@ -56,14 +62,25 @@ export function openModal(html, { size = "", onClose } = {}) {
   const wrap = document.createElement("div");
   wrap.className = "modal-back";
   wrap.innerHTML = `<div class="modal ${size}" role="dialog" aria-modal="true"><button class="x" aria-label="Close">×</button>${html}</div>`;
+  const opener = document.activeElement;
   root.appendChild(wrap);
   const m = $(".modal", wrap);
-  const close = () => { wrap.remove(); onClose && onClose(); };
+  // the dialog is named by its title; focus stays inside it and returns to what opened it
+  const h = m.querySelector("h2, h3"); if (h) { h.id ||= `dlg-${Math.random().toString(36).slice(2, 8)}`; m.setAttribute("aria-labelledby", h.id); h.tabIndex = -1; }
+  m.addEventListener("keydown", e => {
+    if (e.key !== "Tab") return;
+    const f = [...m.querySelectorAll("a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1']), summary")].filter(x => x.offsetParent || x === document.activeElement);
+    if (!f.length) return;
+    if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f.at(-1).focus(); }
+    else if (!e.shiftKey && document.activeElement === f.at(-1)) { e.preventDefault(); f[0].focus(); }
+  });
+  const close = () => { wrap.remove(); onClose && onClose(); if (opener?.isConnected && opener.focus) opener.focus(); };
   $(".x", wrap).onclick = close;
   wrap.addEventListener("mousedown", e => { if (e.target === wrap) close(); });
   m.close = close;
   // focus the first field, unless the user has already moved into one
-  const first = m.querySelector("input:not([type=hidden]),select,textarea"); first && setTimeout(() => { if (!m.contains(document.activeElement)) first.focus(); }, 30);
+  const first = m.querySelector("input:not([type=hidden]):not([disabled]),select:not([disabled]),textarea:not([disabled])");
+  setTimeout(() => { if (!m.contains(document.activeElement)) (first || h || $(".x", m)).focus(); }, 30);
   return m;
 }
 // an error line in a dialog clears as soon as a field is changed (it no longer describes what is on screen)

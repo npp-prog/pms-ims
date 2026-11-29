@@ -170,11 +170,32 @@ function setSideCollapsed(on) {
   try { localStorage.setItem(SIDE_KEY, on ? "1" : "0"); } catch { /* private window: not remembered */ }
 }
 
+/** The menu drawer on a phone / narrow window: when closed it is out of the keyboard's way (inert); Escape closes it. */
+const narrow = () => matchMedia("(max-width: 900px)").matches;
+function setNav(open) {
+  document.body.classList.toggle("nav-open", open);
+  const side = $("#side"), btn = $("#menu-btn");
+  if (side) side.inert = narrow() && !open;
+  if (btn) btn.setAttribute("aria-expanded", String(open));
+  if (open) setTimeout(() => $("#nav a.active, #nav a")?.focus(), 50);
+}
+document.addEventListener("keydown", e => { if (e.key === "Escape" && document.body.classList.contains("nav-open")) { setNav(false); $("#menu-btn")?.focus(); } });
+matchMedia("(max-width: 900px)").addEventListener?.("change", () => setNav(false));
+/** The open tab (section tabs and tabs inside a page) is scrolled into view in its strip. */
+function showActiveTabs() {
+  document.querySelectorAll(".tab-bar, .tabs").forEach(strip => {
+    const on = strip.querySelector(".tab.on, button.active"); if (!on || strip.scrollWidth <= strip.clientWidth) return;
+    const l = on.offsetLeft - strip.offsetLeft, r = l + on.offsetWidth;
+    if (l < strip.scrollLeft || r > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = Math.max(0, l - 24);
+  });
+}
+new MutationObserver(() => requestAnimationFrame(showActiveTabs)).observe(document.documentElement, { childList: true, subtree: true });
+
 function renderShell() {
   screen = "shell";
   $("#app").innerHTML = `
     <div class="shell">
-      <aside class="side" aria-label="Main">
+      <aside class="side" id="side" aria-label="Main">
         <a class="side-brand" href="#/home"><img class="seal" src="assets/municipal-seal.png" alt=""><span class="brand"><b>PIMS</b><span>Property &amp; Inventory Management<br>Municipal Government of Candoni</span></span></a>
         <div class="fund"><label for="fund-sel">Fund</label><select id="fund-sel" class="fund-select" data-nodirty>${opts(FUNDS.map(f => [f.code, f.name]), S.fund)}</select></div>
         <nav id="nav" class="side-nav"></nav>
@@ -199,9 +220,11 @@ function renderShell() {
   setSideCollapsed(sideCollapsed());
   $("#back").onclick = goBack;
   $("#collapse").onclick = () => setSideCollapsed(!document.body.classList.contains("side-collapsed"));
-  $("#scrim").onclick = () => document.body.classList.remove("nav-open");
+  $("#scrim").onclick = () => setNav(false);
   $("#logout").onclick = async () => { if (!dirty || confirm("Leave without saving your changes?")) await signOut(auth); };
-  $("#menu-btn").onclick = () => { const open = document.body.classList.toggle("nav-open"); $("#menu-btn").setAttribute("aria-expanded", String(open)); };
+  $("#menu-btn").onclick = () => setNav(!document.body.classList.contains("nav-open"));
+  $("#menu-btn").setAttribute("aria-expanded", "false"); $("#menu-btn").setAttribute("aria-controls", "side");
+  setNav(false);
   $("#fund-sel").onchange = e => { if (dirty && !confirm("Switch fund and lose your unsaved changes?")) { e.target.value = S.fund; return; } dirty = false; setFund(e.target.value); };
   $("#main").addEventListener("input", e => { if (!e.target.closest("[data-nodirty]")) dirty = true; });
   updateChrome();
@@ -229,7 +252,7 @@ function route() {
   current = { view, params, name, deps: view.deps || ["*"], at: Date.now() };
   dirty = false;
   closeModals();
-  document.body.classList.remove("nav-open");
+  setNav(false);
   updateChrome();
   const y = restoreTo; restoreTo = null;
   Promise.resolve(renderCurrent()).then(() => requestAnimationFrame(() => window.scrollTo(0, y || 0)));

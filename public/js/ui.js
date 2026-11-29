@@ -139,14 +139,15 @@ export function renderTable(el, cfg) {
   // cfg.showFilters: how many filters stay in view; the rest fold behind "More filters".
   // cfg.card: on a phone, each row as a card (filters and sorting behind two buttons) instead of the wide table.
   const shown = cfg.showFilters ?? Infinity, folded = Math.max(0, (cfg.filters || []).length - shown);
-  el.classList.toggle("has-cards", !!cfg.card); el.classList.toggle("more-open", !!st.moreOpen); el.classList.toggle("filters-open", !!st.filtersOpen);
+  const sortable = cfg.columns.some(c => c.sort), nFilters = (cfg.filters || []).length;
+  el.classList.toggle("has-cards", !!cfg.card); el.classList.toggle("ptools", !!(nFilters || sortable)); el.classList.toggle("more-open", !!st.moreOpen); el.classList.toggle("filters-open", !!st.filtersOpen);
   if (cfg.cls) el.classList.add(...cfg.cls.split(" "));
   el.innerHTML = `
     <div class="table-tools">
       ${cfg.searchText ? `<div class="grow"><label>Search</label><input type="search" data-q data-nodirty placeholder="${esc(cfg.searchPlaceholder || "Search")}"></div>` : ""}
       ${(cfg.filters || []).map((f, i) => `<div class="tf${i >= shown ? " f-more" : ""}"><label>${esc(f.label)}</label><select data-f="${esc(f.key)}" data-nodirty>${opts(f.options, f.value ?? "", "All")}</select></div>`).join("")}
       ${folded ? `<button type="button" class="btn more-f" data-more aria-expanded="${!!st.moreOpen}"></button>` : ""}
-      ${cfg.card ? `<div class="phone-tools"><button type="button" class="btn" data-fbtn></button><select data-sortsel data-nodirty aria-label="Sort by">${cfg.columns.map((c, i) => c.sort ? `<option value="${i}">Sort · ${esc(c.label)}</option>` : "").join("")}</select></div>` : ""}
+      ${nFilters || sortable ? `<div class="phone-tools">${nFilters ? `<button type="button" class="btn" data-fbtn></button>` : ""}${sortable ? `<select data-sortsel data-nodirty aria-label="Sort by">${st.sort == null ? `<option value="">Sort…</option>` : ""}${cfg.columns.map((c, i) => c.sort ? `<option value="${i}">Sort · ${esc(c.label)}</option>` : "").join("")}</select>` : ""}</div>` : ""}
       ${cfg.tools || ""}
     </div>
     <div class="table-wrap"><table><thead><tr>${cfg.columns.map((c, i) => `<th class="${c.sort ? "sortable" : ""} ${c.headCls || ""}" data-i="${i}">${esc(c.label)}</th>`).join("")}</tr></thead><tbody></tbody><tfoot></tfoot></table></div>
@@ -173,10 +174,10 @@ export function renderTable(el, cfg) {
       $(".mcards", el).innerHTML = view.length ? view.map((r, i) => `<div class="mcard${cfg.onRow ? " click" : ""}" data-r="${i}">${cfg.card(r)}</div>`).join("")
         : `<p class="empty muted">${esc(rows.length ? "No records match these filters." : cfg.empty || "No records yet.")}</p>`;
       if (cfg.onRow) $$(".mcard[data-r]", el).forEach(c => c.onclick = e => { if (!e.target.closest("button,a,input,select,label")) cfg.onRow(view[+c.dataset.r]); });
-      const on = (cfg.filters || []).filter(f => st.filters[f.key]).length;
-      $("[data-fbtn]", el).textContent = st.filtersOpen ? "Hide filters" : `Filters${on ? ` · ${on} on` : ""}`;
-      const ss = $("[data-sortsel]", el); if (ss && st.sort != null) ss.value = String(st.sort);
     }
+    { const on = (cfg.filters || []).filter(f => st.filters[f.key]).length, fb = $("[data-fbtn]", el);
+      if (fb) fb.textContent = st.filtersOpen ? "Hide filters" : `Filters${on ? ` · ${on} on` : ""}`;
+      const ss = $("[data-sortsel]", el); if (ss && st.sort != null) ss.value = String(st.sort); }
     const mb = $("[data-more]", el);
     if (mb) { const on = (cfg.filters || []).slice(shown).filter(f => st.filters[f.key]).length; mb.textContent = st.moreOpen ? "Fewer filters" : `More filters · ${folded}${on ? ` (${on} on)` : ""}`; mb.setAttribute("aria-expanded", String(!!st.moreOpen)); }
     $$("th", el).forEach((th, i) => { th.classList.toggle("asc", st.sort === i && st.dir === 1); th.classList.toggle("desc", st.sort === i && st.dir === -1); });
@@ -192,7 +193,7 @@ export function renderTable(el, cfg) {
   $$("th.sortable", el).forEach(th => th.onclick = () => { const i = +th.dataset.i; st.dir = st.sort === i ? -st.dir : 1; st.sort = i; draw(); });
   const mb = $("[data-more]", el); if (mb) mb.onclick = () => { st.moreOpen = !st.moreOpen; el.classList.toggle("more-open", st.moreOpen); draw(); };
   const fb = $("[data-fbtn]", el); if (fb) fb.onclick = () => { st.filtersOpen = !st.filtersOpen; el.classList.toggle("filters-open", st.filtersOpen); draw(); };
-  const ss = $("[data-sortsel]", el); if (ss) ss.onchange = () => { st.sort = +ss.value; st.dir = 1; draw(); };
+  const ss = $("[data-sortsel]", el); if (ss) ss.onchange = () => { if (ss.value === "") return; st.sort = +ss.value; st.dir = 1; draw(); };
   draw();
   return { rows: () => el.currentRows || [] };
 }
@@ -258,3 +259,19 @@ export function pageSkeleton() {
 }
 /** A few lines of text still loading (inside a card). */
 export const lineSkeleton = (n = 3) => `<div aria-busy="true"><span class="sr-only">Loading…</span>${Array.from({ length: n }, (_, i) => `<span class="skel ${["w90", "w70", "w80", "w60"][i % 4]}"></span>`).join("")}</div>`;
+
+/* ---------- On a phone, every table stacks each row into a labelled card ---------- */
+/** Labels each cell with its column heading (data-label), so CSS can show a row as "Heading  value" lines on a phone. */
+export function labelTables(root = document) {
+  root.querySelectorAll("table:not(.pt):not([data-nostack])").forEach(t => {
+    if (t.closest("#print-area")) return;
+    const heads = [...t.querySelectorAll("thead tr:last-child th")].map(th => th.innerText.replace(/\s+/g, " ").trim());
+    t.classList.add("stk");
+    t.querySelectorAll("tbody tr, tfoot tr").forEach(tr => {
+      let i = 0;
+      [...tr.children].forEach(td => { const span = Number(td.colSpan) || 1; const h = span > 1 ? "" : (heads[i] || ""); if (td.dataset.label !== h) td.dataset.label = h; i += span; });
+    });
+  });
+}
+let labelTimer = 0;
+new MutationObserver(() => { clearTimeout(labelTimer); labelTimer = setTimeout(() => labelTables(), 60); }).observe(document.documentElement, { childList: true, subtree: true });

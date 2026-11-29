@@ -855,3 +855,6 @@ form:has(select[name=transferType] option[value="others"]:checked) [data-other] 
 .card .tabs { display: inline-flex; width: auto; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 10px; background: var(--sunken); margin-bottom: .9rem; }
 .card .tabs button { height: 32px; border: 0; border-radius: 8px; padding: 0 .8rem; box-shadow: none; background: none; }
 .card .tabs button.active { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.12); border: 0; }
+
+/* Already recorded: suggested (not same-number) matches to check */
+.modal tr.check > td { background: var(--warn-bg); }

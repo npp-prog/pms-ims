@@ -43,15 +43,28 @@ function queueRows() {
 }
 const chip = i => `<span class="badge ${i.kind === "air" ? "b-gold" : "b-warn"}">${esc(i.kind === "air" ? "AIR" : `${i.label} ${i.number}`)}</span>`;
 
+/** The PAR / ICS items of a For Posting row, each with the registry items it could be (exact Property / Item No. first). */
+function rowLines(r, registered) {
+  return r.items.filter(i => i.kind === "doc" && ["par", "ics"].includes(i.docType)).flatMap(i => {
+    const d = S.d.docs.find(x => x.id === i.id);
+    return (d?.lines || []).map(l => S.d.assets.find(a => a.id === l.assetId)).filter(a => a && a.status === "active")
+      .map(a => ({ item: i, a, cands: registryCandidates(a, registered) }));
+  });
+}
+
 export function queue(main) {
   const rows = queueRows();
+  const registered = registeredAssets();
+  // rows whose PAR / ICS items are already in the registry (same Property / Item No.)
+  const inReg = new Map(rows.map(r => { const ls = rowLines(r, registered); return [r.key, ls.length ? (ls.every(x => x.cands[0]?.exact) ? "all" : ls.some(x => x.cands[0]?.exact) ? "some" : "none") : "none"]; }));
   main.innerHTML = `<div class="page-head"><div><h1>For Posting</h1></div>
-    <button class="btn primary" id="bulk" disabled>Post selected</button></div><div class="card" id="t"></div>`;
+    <div class="btn-row"><button class="btn" id="tickall">Tick all listed</button><button class="btn" id="rec" disabled title="For documents Accounting recorded before PIMS">Already recorded</button><button class="btn primary" id="bulk" disabled>Post selected</button></div></div><div class="card" id="t"></div>`;
   const sel = new Set();
-  renderTable($("#t", main), {
+  const t = renderTable($("#t", main), {
     id: "posting", rows, pageSize: 50, defaultSort: 1,
     searchText: r => `${r.title} ${r.office} ${r.recipient || ""} ${r.items.map(i => i.number).join(" ")}`,
-    filters: [{ key: "k", label: "Type", options: [["air", "AIRs and their documents"], ...(rows.some(r => !r.airId && r.items[0].kind === "doc") ? [["register", "PAR / ICS without an AIR (from PMS)"]] : []), ["movement", "Disposal / donation"], ["repair", "Repairs"], ["rsmi", "RSMI (supplies issued)"], ["ccar", "CAR"]],
+    filters: [{ key: "reg", label: "Registry", options: [["all", "Items already in the registry"], ["some", "Some items already in the registry"], ["none", "Not in the registry"]], test: (r, v) => inReg.get(r.key) === v },
+      { key: "k", label: "Type", options: [["air", "AIRs and their documents"], ...(rows.some(r => !r.airId && r.items[0].kind === "doc") ? [["register", "PAR / ICS without an AIR (from PMS)"]] : []), ["movement", "Disposal / donation"], ["repair", "Repairs"], ["rsmi", "RSMI (supplies issued)"], ["ccar", "CAR"]],
       test: (r, v) => v === "air" ? !!r.airId : ["movement", "repair", "rsmi", "ccar"].includes(v) ? r.items[0].kind === v : !r.airId && r.items[0].kind === "doc" }],
     columns: [
       { label: "", render: r => `<input type="checkbox" data-nodirty data-sel="${esc(r.key)}" ${sel.has(r.key) ? "checked" : ""}>` },
@@ -68,9 +81,20 @@ export function queue(main) {
   const find = k => rows.find(r => r.key === k);
   $("#t", main).addEventListener("click", e => {
     const b = e.target.closest("[data-post]"); if (b) return postRows([find(b.dataset.post)]);
-    const c = e.target.closest("[data-sel]"); if (c) { c.checked ? sel.add(c.dataset.sel) : sel.delete(c.dataset.sel); $("#bulk", main).disabled = !sel.size; $("#bulk", main).textContent = sel.size ? `Post selected (${sel.size})` : "Post selected"; }
+    const c = e.target.closest("[data-sel]"); if (c) { c.checked ? sel.add(c.dataset.sel) : sel.delete(c.dataset.sel); syncSel(); }
   });
+  const syncSel = () => {
+    $("#bulk", main).disabled = $("#rec", main).disabled = !sel.size;
+    $("#bulk", main).textContent = sel.size ? `Post selected (${sel.size})` : "Post selected";
+    $("#rec", main).textContent = sel.size ? `Already recorded (${sel.size})` : "Already recorded";
+    $("#tickall", main).textContent = sel.size ? "Untick all" : "Tick all listed";
+  };
+  $("#tickall", main).onclick = () => {
+    if (sel.size) sel.clear(); else t.rows().forEach(r => sel.add(r.key));
+    $$("#t [data-sel]", main).forEach(c => { c.checked = sel.has(c.dataset.sel); }); syncSel();
+  };
   $("#bulk", main).onclick = () => postRows([...sel].map(find).filter(Boolean));
+  $("#rec", main).onclick = () => alreadyRecorded([...sel].map(find).filter(Boolean), registered);
 }
 queue.deps = ["r:airs", "r:docs", "r:movements", "r:repairs", "r:rsmis", "r:ccars", "fund"];
 
@@ -167,4 +191,59 @@ function airModal(a) {
   $("#pall", m) && ($("#pall", m).onclick = () => { m.close(); postRows([{ key: `air:${a.id}`, airId: a.id, title: `AIR ${a.airNo}`, items: items.filter(i => !i.posting.posted) }]); });
   $$("[data-po]", m).forEach(b => b.onclick = () => { m.close(); const i = items[+b.dataset.po]; postRows([{ key: `${i.kind}:${i.id}`, airId: a.id, title: itemLabel(i), items: [i] }]); });
   $$("[data-un]", m).forEach(b => b.onclick = () => { m.close(); unpost(items[+b.dataset.un], b); });
+}
+
+/**
+ * Documents Accounting recorded before PIMS: marked posted in one go, each with its own date and one reference, and
+ * every PAR / ICS item matched to its registry item (exact Property / Item No. selected; others offered to confirm),
+ * so nothing is added to the registry twice. RIS are left out (they are posted with their RSMI).
+ */
+function alreadyRecorded(rows, registered) {
+  const items = rows.flatMap(r => r.items.map(i => ({ ...i, row: r }))).filter(i => !(i.kind === "doc" && i.docType === "ris"));
+  const skipped = rows.flatMap(r => r.items).filter(i => i.kind === "doc" && i.docType === "ris");
+  const lines = rows.flatMap(r => rowLines(r, registered));
+  // best guess: the exact number; else a strong match (description, cost and account) to confirm; else a new item
+  const pick = c => c.cands[0]?.exact ? c.cands[0].asset.id : c.cands[0] && c.cands[0].score >= 7 ? c.cands[0].asset.id : "";
+  const exact = lines.filter(c => c.cands[0]?.exact).length, guess = lines.filter(c => !c.cands[0]?.exact && pick(c)).length, fresh = lines.length - exact - guess;
+  const m = openModal(`<h2>Already recorded — ${items.length} document${items.length === 1 ? "" : "s"}</h2>
+    <p class="muted small">For documents Accounting already recorded before PIMS. Each is marked posted with its own date and the reference below; each item on a PAR / ICS is matched to its item in the registry, which then carries the PAR / ICS and its accountable officer — nothing is added twice.</p>
+    <form id="rf" class="grid">
+      <div class="grid g2"><div><label class="req">Reference</label><input name="ref" value="Recorded in PMS before PIMS"></div><div><label>Remarks</label><input name="remarks" value="Already recorded before PIMS"></div></div>
+      <div class="table-wrap"><table><thead><tr><th>Document</th><th>Date (posting date)</th><th class="right">Amount</th></tr></thead><tbody>
+        ${items.map(i => `<tr><td><b>${esc(itemLabel(i))}</b>${i.row.airId && i.kind !== "air" ? `<div class="xs muted">${esc(i.row.title)}</div>` : ""}</td><td>${i.date ? fmtDate(i.date) : `<span class="badge b-bad">no date</span>`}</td><td class="right">${money(i.amount)}</td></tr>`).join("")}
+      </tbody></table></div>
+      ${skipped.length ? `<div class="notice info">${skipped.length} RIS ${skipped.length === 1 ? "is" : "are"} left out: an RIS is posted with its RSMI (Accounting → Reports → RSMI).</div>` : ""}
+      ${lines.length ? `<h3 style="margin:.4rem 0 0">Items on the PAR / ICS</h3>
+        <p class="small muted" style="margin:0">${exact} matched by Property / Item No.${guess ? ` · <b>${guess} suggested — check them</b>` : ""}${fresh ? ` · ${fresh} not found in the registry (they will be added as new items)` : ""}</p>
+        <div class="table-wrap"><table><thead><tr><th>PAR / ICS item</th><th>Item in the registry</th></tr></thead><tbody>
+        ${lines.map((c, n) => `<tr class="${c.cands[0]?.exact ? "" : pick(c) ? "check" : ""}"><td><b>${esc(itemLabel(c.item))}</b> · ${esc(c.a.description)}<div class="xs muted">${esc([c.a.propertyNo, money(c.a.cost), c.a.holder?.name].filter(Boolean).join(" · "))}</div></td>
+          <td><select data-ln="${n}"><option value="">Add as a new item</option>${c.cands.map(x => `<option value="${esc(x.asset.id)}" ${x.asset.id === pick(c) ? "selected" : ""}>${x.exact ? "Same No.: " : "Match: "}${esc([x.asset.propertyNo || "no Property No.", x.asset.description, money(x.asset.cost), x.asset.holder?.name].filter(Boolean).join(" — "))}</option>`).join("")}</select></td></tr>`).join("")}
+        </tbody></table></div>` : ""}
+      <div class="form-msg err" id="rm"></div>
+      <div class="modal-actions"><button type="button" class="btn" data-x>Cancel</button><button class="btn primary" type="submit" id="rgo">Mark ${items.length} as recorded</button></div>
+    </form>`, { size: "wide" });
+  $("[data-x]", m).onclick = () => m.close();
+  $("#rf", m).onsubmit = e => {
+    e.preventDefault();
+    const v = Object.fromEntries(new FormData(e.target).entries());
+    if (!String(v.ref || "").trim()) { $("#rm", m).textContent = "Enter the reference."; return; }
+    if (items.some(i => !i.date)) { $("#rm", m).textContent = "A document has no date. Untick it, or give it a date first."; return; }
+    const matches = Object.fromEntries($$("[data-ln]", m).filter(s => s.value).map(s => [lines[+s.dataset.ln].a.id, s.value]));
+    const chosen = Object.values(matches);
+    if (new Set(chosen).size !== chosen.length) { $("#rm", m).textContent = "The same registry item is chosen for two PAR / ICS items. Choose one item for each."; return; }
+    // saved in groups: one per date (the posting date), at most 40 documents each
+    const groups = [];
+    for (const [date, list] of Object.entries(items.reduce((g, i) => ((g[i.date] ||= []).push(i), g), {})))
+      for (let k = 0; k < list.length; k += 40) groups.push([date, list.slice(k, k + 40)]);
+    busy(e.submitter, async () => {
+      let done = 0;
+      for (const [date, list] of groups) {
+        const ids = new Set(list.map(i => i.id));
+        const sub = Object.fromEntries(Object.entries(matches).filter(([assetId]) => lines.some(c => c.a.id === assetId && ids.has(c.item.id))));
+        await postSelected(list.map(i => ({ kind: i.kind, id: i.id })), { date, ref: v.ref, remarks: v.remarks }, sub);
+        done += list.length; e.submitter.textContent = `Saving… ${done} of ${items.length}`;
+      }
+      m.close();
+    }, `${items.length} document${items.length === 1 ? "" : "s"} marked as recorded (${v.ref.trim()})${chosen.length ? ` — ${chosen.length} matched to registry items` : ""}.`).catch(() => {});
+  };
 }

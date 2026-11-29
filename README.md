@@ -285,6 +285,11 @@ in parts with a progress count; one cut off halfway leaves nothing behind.
   shown as that one item, marked "PAR … to post", in the registries and Office Property; both item pages explain
   the link; Accounting's posting matches them in advance, and after posting the registry item carries the PAR /
   ICS. ID tags printed from such a PAR / ICS are the registry item's.
+- **Already recorded (For Posting):** documents Accounting recorded before PIMS are cleared in one go — tick the
+  rows (or **Tick all listed**; the **Registry** filter shows rows whose items are already in the registry), press
+  **Already recorded**: each is marked posted with its own date and one reference (e.g. "Recorded in PMS before
+  PIMS"), and each PAR / ICS item is matched to its registry item — same Property / Item No. selected, close
+  matches suggested to check, the rest added as new items. RIS stay out (posted with their RSMI).
 - **Phones:** every list shows as cards (labels from the column headings) with Filters and Sort; record pages
   show Details first.
 - **Keyboard and screen readers (WCAG 2.1 AA):** rows, cards and sort headings work from the keyboard, fields

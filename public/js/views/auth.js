@@ -11,16 +11,52 @@ import { settings } from "../state.js";
 const G = `<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>`;
 
 const CHK = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>`;
-const hero = () => `<section class="auth-hero">
-    <div class="top"><img class="seal" src="assets/municipal-seal.png" alt="Seal of the Municipality of Candoni">
-      <div class="lgu">Republic of the Philippines<b>Municipal Government of Candoni</b>Negros Occidental</div></div>
-    <div>
-      <h1><b class="pim">PIMS</b>Property &amp; Inventory <em>Management</em></h1>
-      <p class="sub">From the Acceptance and Inspection Report to PAR, ICS and RIS, the property register, depreciation and Accounting posting — in one place.</p>
-      <ul class="feats">${["AIR encoded by End-Users", "GSO inspection and issuance", "Ledger and Property Cards", "Depreciation and TB reconciliation"].map(t => `<li>${CHK}<span>${t}</span></li>`).join("")}</ul>
-      <div class="pillars"><span>ACCOUNTABILITY.</span><span>TRANSPARENCY.</span><span>SERVICE.</span></div>
-    </div>
-  </section>`;
+// The sign-in page, as in the DMS: a light top bar (seal and name), a heading at the left, the sign-in card at the right,
+// and below them a short demo of a sample delivery going through PIMS (a step every 3 seconds; nothing here is real data).
+const landingBar = () => `<header class="landing-bar">
+    <a class="landing-brand" href="#/" title="Home"><img src="assets/municipal-seal.png" alt="Municipal seal"><span><b>Property &amp; Inventory Management System</b><span>Municipal Government of Candoni</span></span></a>
+    <a class="landing-link" href="#/privacy">Privacy notice</a></header>`;
+const heroCopy = () => `<div class="landing-copy">
+    <h1>Property, received and accounted for.</h1>
+    <p>Accept deliveries, issue PAR, ICS and RIS, keep the property registers and post them in Accounting: every item of the Municipal Government of Candoni, from delivery to disposal, in one place.</p>
+    <div class="pillars"><span>ACCOUNTABILITY.</span><span>TRANSPARENCY.</span><span>SERVICE.</span></div></div>`;
+
+const DI = {
+  box: '<path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/>',
+  check: '<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
+  tag: '<path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
+  book: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M9 9l2 2 4-4"/>',
+  tick: '<path d="M20 6L9 17l-5-5"/>', file: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/>'
+};
+const ico = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${DI[k]}</svg>`;
+const DEMO = [
+  { label: "Deliver", icon: "box", text: "The End-User encodes the Delivery Report with a photo of the delivery and its invoice, and submits it to the GSO." },
+  { label: "Inspect", icon: "check", text: "The GSO inspects and accepts the delivery: the AIR gets its number, and each item its class (PPE, semi-expendable or supplies)." },
+  { label: "Issue", icon: "tag", text: "The GSO issues the items on PAR, ICS or RIS to the accountable officer, with property numbers and QR tags." },
+  { label: "Post", icon: "book", text: "Accounting posts the AIR and its documents: the items enter the registers, the ledger cards and depreciation." }
+];
+const DEMO_WHO = ["End-User", "GSO", "Accountable officer", "Accounting"];
+const demoSheet = step => `<div class="demo-sheet step-${step}">
+    <div class="demo-sheet-head"><img src="assets/municipal-seal.png" alt=""><div><b>ACCEPTANCE AND INSPECTION REPORT</b><span>Municipal Government of Candoni</span></div></div>
+    <div class="demo-rows">${[["Supplier", "Sample Supplier"], ["Office", "Requesting office"], ["Item", "Desktop computer"], ["Quantity", "2 units"], ["Amount", "₱ 116,000.00"], ["Fund", "General Fund"], ["Class", step ? "PPE" : "—"]]
+      .map(([k, v], i) => `<div class="demo-row" style="--i:${i}"><span>${k}</span><b>${v}</b></div>`).join("")}</div>
+    <div class="demo-sign"><svg viewBox="0 0 200 60" class="${step > 1 ? "drawn" : ""}" aria-hidden="true"><path d="M8 42 C 22 10, 34 10, 30 38 S 52 48, 60 26 S 74 8, 80 34 S 98 50, 108 30 C 114 20, 122 22, 124 34 S 140 44, 152 28 L 190 24"/></svg>
+      <span class="demo-sign-line">Inspection Officer</span>${step >= 1 ? `<span class="demo-badge">${ico("tick")} AIR No. assigned</span>` : ""}</div>
+    ${step === 3 ? `<div class="demo-stamp">POSTED</div>` : ""}</div>`;
+const demoStage = step => { const d = DEMO[step]; return `<div class="demo-copy"><span class="demo-icon">${ico(d.icon)}</span><h3>${d.label}</h3><p>${d.text}</p>
+    ${step === 0 ? `<span class="demo-upload">${ico("file")} Photo and invoice attached</span>` : ""}</div>
+  <div class="demo-visual">${demoSheet(step)}${step >= 2 ? `<ol class="demo-route${step === 3 ? " done" : ""}">${DEMO_WHO.map((o, i) => `<li style="--i:${i}"><span></span>${o}</li>`).join("")}</ol>` : ""}</div>`; };
+function startDemo(root) {
+  const el = $(".demo-stage", root); if (!el) return;
+  let step = 0;
+  const tick = () => {
+    if (!document.body.contains(el)) return; // the page has changed: stop
+    step = (step + 1) % DEMO.length; el.innerHTML = demoStage(step);
+    if (step === 1) { const sv = $(".demo-sign svg", el); setTimeout(() => sv?.classList.add("drawn"), 700); }
+    setTimeout(tick, 3000);
+  };
+  setTimeout(tick, 3000);
+}
 
 export function renderSetupNeeded(root) {
   root.innerHTML = `<div class="center-screen"><div class="card setup"><h2>Firebase is not connected yet</h2>
@@ -51,10 +87,11 @@ export async function renderPublicTag(root, id, onSignIn) {
 
 export function renderLogin(root, mode = "signin") {
   const create = mode === "create";
-  root.innerHTML = `<div class="auth" role="main">${hero()}
+  root.innerHTML = `<div class="landing" role="main">${landingBar()}
+    <div class="landing-hero">${heroCopy()}
     <section class="auth-panel"><div class="auth-box">
       <h2>${create ? "Create your account" : "Sign in"}</h2>
-      <p class="muted small" style="margin-top:0">${create ? "After creating your account, fill in your office details. An administrator approves your access." : "End-users, GSO, Accounting and administrators all sign in here."}</p>
+      ${create ? `<p class="muted small" style="margin-top:0">After creating your account, fill in your office details. An administrator approves your access.</p>` : ""}
       <button class="gbtn" id="g">${G} Continue with Google</button>
       <div class="or">or use your email</div>
       <form id="f" class="grid" novalidate>
@@ -67,8 +104,10 @@ export function renderLogin(root, mode = "signin") {
       <div class="auth-links">${create
         ? `<button class="link" id="to-in">I already have an account</button>`
         : `<button class="link" id="to-create">Create an account</button><button class="link" id="forgot">Forgot password?</button>`}</div>
-      <p class="xs muted" style="margin-top:2rem">For official use of the Municipal Government of Candoni. Personal information is processed under the Data Privacy Act of 2012 (RA 10173): see the <a href="#/privacy">privacy notice</a>.</p>
-    </div></section></div>`;
+      <p class="xs muted" style="margin-top:1.4rem">For official use of the Municipal Government of Candoni. Personal information is processed under the Data Privacy Act of 2012 (RA 10173): see the <a href="#/privacy">privacy notice</a>.</p>
+    </div></section></div>
+    <section class="demo" aria-label="How PIMS works"><div class="demo-stage">${demoStage(0)}</div></section></div>`;
+  startDemo(root);
   const msg = (t, ok) => { const m = $("#msg"); m.textContent = t; m.className = "form-msg " + (ok ? "ok" : "err"); };
   $("#g").onclick = async () => {
     const p = new GoogleAuthProvider(); p.setCustomParameters({ prompt: "select_account" });

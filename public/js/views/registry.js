@@ -1,7 +1,7 @@
 // Inventory Registry of supplies (consumable and for distribution): AIR receipts (and imported beginning balances) less
 // RIS issues, with each item's Stock Card and Supplies Ledger Card. Property registers are in property.js.
 import { S, can, settings, activeUsers } from "../state.js";
-import { $, $$, esc, money, num, qty, fmtDate, manilaToday, renderTable, openModal, downloadCSV, toast, busy, officeSelect, opts } from "../ui.js";
+import { $, $$, esc, money, num, qty, fmtDate, manilaToday, renderTable, openModal, downloadCSV, toast, busy, officeSelect, opts, onDateSet } from "../ui.js";
 import { fundName, accountName, isDistributionAccount } from "../core/catalog.js";
 import { stockCards, numberingFor, remainingQty, round2 } from "../core/logic.js";
 import { issueRisFromStock } from "../data.js";
@@ -86,9 +86,9 @@ export function stock(main) {
     }, true);
     $("#ris", main).onclick = () => risModal(cards.filter(c => sel.has(c.stockNo)));
   }
-  $("#asof", main).onchange = e => { st.asOf = e.target.value; stock(main); };
-  $("#pf", main).onchange = e => { per.from = e.target.value; stock(main); };
-  $("#pt", main).onchange = e => { per.to = e.target.value; stock(main); };
+  onDateSet($("#asof", main), v => { st.asOf = v; stock(main); });
+  onDateSet($("#pf", main), v => { per.from = v; stock(main); });
+  onDateSet($("#pt", main), v => { per.to = v; stock(main); });
   $("#pclr", main) && ($("#pclr", main).onclick = () => { per.from = per.to = ""; stock(main); });
   const headers = ["Stock No.", "Description", "Type", "Account", "Unit", ...(hasPer ? ["Added in Period", "Value Added"] : []), "Received", "Issued", "Balance Qty", "Reserved (RIS not posted)", "Available", "Unit Cost", "Balance Value"];
   const data = () => t.rows().map(c => [c.stockNo, c.description, TYPE[typeOf(c)][0], c.accountCode, c.unit, ...(hasPer ? [addedQty(c), addedVal(c)] : []), sumMoves(c, "receipt"), sumMoves(c, "issue"), c.balQty, c.reserved, c.available, lastCost(c), c.balValue]);

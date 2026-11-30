@@ -44,6 +44,21 @@ export const userBadge = s => B({ pending: "Pending approval", active: "Active",
 export const catBadge = c => B({ ppe: "PPE", sx: "Semi-Exp.", cons: "Supplies", noninv: "Non-inventoriable" }[c] || "Unclassified", { ppe: "b-dark", sx: "b-gold", cons: "b-info", noninv: "b-warn" }[c] || "");
 
 /* ---------- toast, modal, confirm ---------- */
+/**
+ * A date box that redraws the page when it changes: typing the year fires "change" at every digit (0002, 0020, 0202…),
+ * and redrawing then cuts the typing short. The date is applied only once it is a whole date with a 4-digit year
+ * (1900 or later), a moment after the last key; or at once on Enter, on leaving the box, or when it is cleared.
+ */
+export function onDateSet(input, apply) {
+  if (!input) return;
+  let timer = 0, last = input.value;
+  const ok = v => !v || (/^\d{4}-\d{2}-\d{2}$/.test(v) && +v.slice(0, 4) >= 1900);
+  const fire = () => { clearTimeout(timer); timer = 0; const v = input.value; if (v === last || !ok(v)) return; last = v; apply(v); };
+  input.addEventListener("change", () => { clearTimeout(timer); if (ok(input.value)) timer = setTimeout(fire, input.value ? 700 : 900); });
+  input.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); fire(); } });
+  input.addEventListener("blur", () => { if (timer) fire(); });
+}
+
 export function toast(msg, kind = "") {
   const d = document.createElement("div");
   d.textContent = msg; if (kind) d.className = kind;

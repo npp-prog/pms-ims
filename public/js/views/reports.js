@@ -1,6 +1,6 @@
 // Reports: RSMI, summary by account (for reconciliation with the Trial Balance), and AIR monitoring.
 import { S, can, fundAirs, fundDocs, docsOfAir, fundAssets } from "../state.js";
-import { $, $$, esc, money, num, qty, fmtDate, manilaToday, downloadCSV, renderTable, busy, confirmBox, toast } from "../ui.js";
+import { $, $$, esc, money, num, qty, fmtDate, manilaToday, downloadCSV, renderTable, busy, confirmBox, toast, onDateSet } from "../ui.js";
 import { createRsmi, cancelRsmi, postRsmi } from "../data.js";
 import { numberingFor } from "../core/logic.js";
 import { accumAsOf, impairmentAsOf, periodOf, periodEnd } from "../core/assets.js";
@@ -20,8 +20,8 @@ export function reports(main) {
       <div class="grow"></div><div class="btn-row" style="align-self:flex-end"><button class="btn" id="csv">Download CSV</button><button class="btn primary" id="pr">Print</button></div></div>
       <div id="out"></div></div>`;
   $$(".tabs [data-t]", main).forEach(b => b.onclick = () => { st.tab = b.dataset.t; reports(main); });
-  $("#from", main).onchange = e => { st.from = e.target.value; draw(main); };
-  $("#to", main).onchange = e => { st.to = e.target.value; draw(main); };
+  onDateSet($("#from", main), v => { st.from = v; draw(main); });
+  onDateSet($("#to", main), v => { st.to = v; draw(main); });
   draw(main);
 }
 reports.deps = ["r:airs", "r:docs", "r:assets", "r:depr", "r:movements", "r:repairs", "r:rsmis", "r:ccars", "fund"];
@@ -212,8 +212,8 @@ function newRsmi(main, pane) {
     ${picked.lines.length ? entryHtml(je, "Proposed entry for the ticked RIS.") : ""}
     ${gso && ids.length ? `<div class="btn-row end" style="margin-top:1rem" data-nodirty>${manual ? `<input id="rsno" placeholder="RSMI No." style="width:auto">` : ""}<button class="btn primary" id="mkrsmi" ${tick.size ? "" : "disabled"}>Save RSMI with ${tick.size} RIS</button></div>` : ""}`;
   $$("[data-rmode]", pane).forEach(b => b.onclick = () => { st.rmode = b.dataset.rmode; draw(main); });
-  $("#rf", pane) && ($("#rf", pane).onchange = e => { st.rfrom = e.target.value; if (st.rto < st.rfrom) st.rto = st.rfrom; draw(main); });
-  $("#rt", pane) && ($("#rt", pane).onchange = e => { st.rto = e.target.value; draw(main); });
+  onDateSet($("#rf", pane), v => { st.rfrom = v; if (st.rto < st.rfrom) st.rto = st.rfrom; draw(main); });
+  onDateSet($("#rt", pane), v => { st.rto = v; draw(main); });
   $("#rm", pane) && ($("#rm", pane).onchange = e => { if (e.target.value) { st.month = e.target.value; draw(main); } });
   $$("[data-ris]", pane).forEach(c => c.onchange = () => { c.checked ? st.tick.add(c.dataset.ris) : st.tick.delete(c.dataset.ris); draw(main); });
   $("#mkrsmi", pane) && ($("#mkrsmi", pane).onclick = e => busy(e.target, async () => {

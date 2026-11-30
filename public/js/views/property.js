@@ -1,7 +1,7 @@
 // Property register: PPE and semi-expendable records, their movements (PTR / ITR, PRS / RRSP, disposals)
 // and each record's property card with its depreciation.
 import { S, can, settings, fundAssets, assetById, activeUsers, inRegistry, awaitingPosting, docById, isAdmin, registryTwin, twinsByRegistryItem } from "../state.js";
-import { officeSelect, $, $$, esc, busy, toast, money, num, qty, fmtDate, fmtDateTime, manilaToday, opts, renderTable, openModal, confirmBox, downloadCSV, actionBar, nextSteps } from "../ui.js";
+import { officeSelect, $, $$, esc, busy, toast, money, num, qty, fmtDate, fmtDateTime, manilaToday, opts, renderTable, openModal, confirmBox, downloadCSV, actionBar, nextSteps, onDateSet } from "../ui.js";
 import { fundName, accountName, FUNDS } from "../core/catalog.js";
 import { accumAsOf, isDepreciable, periodOf, monthlyRate, TRANSFER_TYPES, DISPOSAL_MODES, checkMovement, movementDocType, impairmentAsOf, adjustedCostAsOf } from "../core/assets.js";
 import { round2, numberingFor } from "../core/logic.js";
@@ -45,8 +45,8 @@ function registry(main, itemType) {
     <div class="card"><div class="table-tools period" data-nodirty><div><label for="pf">Added from</label><input type="date" id="pf" value="${esc(per.from)}"></div><div><label for="pt">to</label><input type="date" id="pt" value="${esc(per.to)}"></div>${per.from || per.to ? `<button type="button" class="btn sm" id="pclr">Clear period</button>` : ""}<div class="grow small muted" style="align-self:center">${perText ? `Showing the items ${esc(perText)} (date acquired).` : "Choose dates to list only the items added in that period (date acquired)."}</div></div><div id="t"></div></div>
     <div class="btn-row end"><span class="small muted" style="align-self:center">Print the items listed (filters apply):</span><button class="btn sm" id="lc">Ledger Cards</button><button class="btn sm" id="pc">Property Cards</button><button class="btn sm" id="tg">ID tags (QR)</button><button class="btn sm" id="csv">CSV</button><button class="btn sm" id="pr">Register</button></div>`;
   const setPer = (k, v) => { per[k] = v; registry(main, itemType); };
-  $("#pf", main).onchange = e => setPer("from", e.target.value);
-  $("#pt", main).onchange = e => setPer("to", e.target.value);
+  onDateSet($("#pf", main), v => setPer("from", v));
+  onDateSet($("#pt", main), v => setPer("to", v));
   $("#pclr", main) && ($("#pclr", main).onclick = () => { per.from = per.to = ""; registry(main, itemType); });
   const sel = new Set();
   const t = renderTable($("#t", main), {

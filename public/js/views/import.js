@@ -1,6 +1,6 @@
 // Administration → Data Import: brings over the existing PMS property register and IMS supplies on hand.
 import { S, settings, isSuper } from "../state.js";
-import { $, $$, esc, busy, toast, confirmBox, money, num, qty, opts, readRows, downloadCSV } from "../ui.js";
+import { $, $$, esc, busy, toast, confirmBox, money, num, qty, opts, readRows, downloadCSV, onDateSet } from "../ui.js";
 import { FUNDS, fundName, accountName, PPE_ACCOUNTS, SX_ACCOUNTS } from "../core/catalog.js";
 import { normalizeAssets, normalizeStock, normalizeCip, normalizeParIcs, normalizeSwa, isPeriod, cipTotal } from "../core/assets.js";
 import { importAssets, importStock, importCip, importParIcs, importSwa, importUsers, deleteInvite } from "../data.js";
@@ -33,7 +33,7 @@ export function importPage(main) {
   if (st.tab === "users") return usersImport($("#users", main));
   $("#fund", main).onchange = e => { st.fund = e.target.value; reparse(main); };
   $("#bp", main) && ($("#bp", main).onchange = e => { st.baseline = e.target.value; reparse(main); });
-  $("#asof", main) && ($("#asof", main).onchange = e => { st.asOf = e.target.value; st.tab === "cip" ? reparse(main) : draw(main); });
+  onDateSet($("#asof", main), v => { st.asOf = v; st.tab === "cip" ? reparse(main) : draw(main); });
   $("#tpl", main).onclick = () => st.tab === "swa"
     ? downloadCSV("SWA-import-template", ["Fund", "Date", "SWA No.", "CIP No.", "Contractor", "Percent", "Cost", "Particulars", "Remarks"],
       [["GF", "2026-03-15", "SWA-2026-001", "2026-020-01", "ABC Builders", "30", "1200000", "1st partial billing — 30% accomplishment", ""]])

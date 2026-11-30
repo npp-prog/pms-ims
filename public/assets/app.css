@@ -1162,3 +1162,28 @@ a.lm-item:hover { background: #f3f8f9; }
 .lp-scan.still .lp-frame .lp-beam { animation: none; opacity: 0; }
 @media (max-width: 600px) { .lp-scan-stage { height: 220px; } .lp-turn { width: 210px; } .lp-turn-wrap { width: 220px; } .lp-frame { inset: 6px calc(50% - 124px); } }
 @media (prefers-reduced-motion: reduce) { .lp-turn { animation: none; } }
+
+/* The items in real 3D (the user's request): boxes with faces, spinning all the way round; the tag on the front */
+.lp-3d { width: 260px; height: 230px; display: grid; place-items: center; perspective: 900px; }
+.lp-scan .lp-turn { position: relative; width: 0; height: 0; transform-style: preserve-3d; animation: lp-spin 7s linear infinite; filter: none; }
+@keyframes lp-spin { from { transform: rotateX(-14deg) rotateY(0deg); } to { transform: rotateX(-14deg) rotateY(360deg); } }
+.cub { position: absolute; left: 0; top: 0; transform-style: preserve-3d; }
+.fc { position: absolute; left: 0; top: 0; backface-visibility: hidden; background: var(--c); border-radius: 2px; }
+.fc.f { --sh: 0; } .fc.t { --sh: -.06; } .fc.b { --sh: .1; } .fc.r, .fc.l { --sh: .2; } .fc.u { --sh: .32; }
+.fc::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: rgba(15,27,36,var(--sh)); pointer-events: none; }
+.fc.t::after { background: rgba(255,255,255,.12); }
+.alu .fc { --c: #c9d2da; } .lid .fc { --c: #24394d; } .ptr .fc { --c: #dfe6ec; } .paper .fc { --c: #fff; }
+.lid .fc.f { padding: 8px; }
+.scr { position: relative; width: 100%; height: 100%; border-radius: 3px; background: linear-gradient(135deg, #e4eef1, #b8cdd6); padding: 12px 14px; display: flex; flex-direction: column; gap: 7px; }
+.scr span { height: 5px; border-radius: 3px; background: #fff; opacity: .75; width: 46%; } .scr span:nth-child(2) { width: 66%; } .scr span:nth-child(3) { width: 36%; }
+.tg { position: absolute; right: 12px; bottom: 10px; background: #fff; border: 1px solid #b9dbdb; border-radius: 3px; padding: 3px 3px 0; }
+.tg img { display: block; width: 100%; } .tg i { display: block; height: 4px; margin: 2px 0 3px; border-radius: 1px; background: #558b8c; }
+.kbd { position: absolute; left: 18px; right: 18px; top: 14px; height: 62px; border-radius: 4px; background: repeating-linear-gradient(90deg, #aab5bf 0 12px, transparent 12px 15px), #b9c3cc; opacity: .85; }
+.pad { position: absolute; left: 50%; bottom: 14px; width: 64px; height: 34px; margin-left: -32px; border-radius: 4px; background: #b4bfc9; }
+.ptr .fc.f .tg { right: 14px; bottom: 12px; }
+.slot { position: absolute; left: 22px; right: 70px; top: 22px; height: 10px; border-radius: 3px; background: #6f7d89; }
+.led { position: absolute; left: 22px; top: 44px; width: 8px; height: 8px; border-radius: 50%; background: #2f8f7f; }
+.ptop { position: absolute; inset: 14px 30px 70px; border-radius: 4px; background: #24394d; opacity: .8; }
+.lp-scan.still .lp-turn { animation-play-state: paused; }
+@media (max-width: 600px) { .lp-3d { transform: scale(.84); } }
+@media (prefers-reduced-motion: reduce) { .lp-scan .lp-turn { animation: none; transform: rotateX(-14deg) rotateY(-24deg); } }

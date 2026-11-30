@@ -48,25 +48,22 @@ const topMenu = () => `<nav class="lm" aria-label="LGU systems and pages">
       <div class="lm-panel lm-phone" id="lm-phone" hidden>${appsHtml()}<section class="lm-phone-end">${ext(OFFICIAL_WEBSITE, "Official Website", "")}${ext(SOCIAL_MEDIA, "Social Media", "")}<a href="#/guide">How to use PIMS</a><a href="#/privacy">Privacy</a></section></div></div>
   </nav>`;
 
-// The hero's moving card: a sample item (a laptop, a desktop computer, a printer) turning slowly, with its QR property tag;
+// The hero's moving card: a sample item (a laptop, a desktop computer, a printer) in 3D, spinning, with its QR property tag;
 // the tag is scanned, the item stops facing front and a check in a circle appears; then the next item (sample data).
-const TAG = (x, y, w) => `<g transform="translate(${x} ${y})"><rect width="${w}" height="${w + 9}" rx="3" fill="#fff" stroke="#b9dbdb"/><image href="assets/pims-qr.svg" x="3" y="3" width="${w - 6}" height="${w - 6}"/><rect x="3" y="${w - 1}" width="${w - 6}" height="5" rx="1" fill="#558b8c"/></g>`;
-const ITEM_SVG = {
-  laptop: `<svg viewBox="0 0 240 170" aria-hidden="true"><defs><linearGradient id="lpScr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e4eef1"/><stop offset="1" stop-color="#b8cdd6"/></linearGradient><linearGradient id="lpBase" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d9e0e6"/><stop offset="1" stop-color="#a9b5bf"/></linearGradient></defs>
-    <rect x="32" y="8" width="176" height="118" rx="9" fill="#24394d"/><rect x="41" y="17" width="158" height="99" rx="3" fill="url(#lpScr)"/>
-    <path d="M52 28h70M52 38h96M52 48h58" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".7"/>
-    <path d="M8 130h224l-12 18a8 8 0 0 1-7 4H27a8 8 0 0 1-7-4z" fill="url(#lpBase)"/><rect x="98" y="131" width="44" height="5" rx="2.5" fill="#8f9ca7"/>
-    ${TAG(150, 58, 42)}</svg>`,
-  desktop: `<svg viewBox="0 0 240 170" aria-hidden="true"><defs><linearGradient id="dkScr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e4eef1"/><stop offset="1" stop-color="#b8cdd6"/></linearGradient></defs>
-    <rect x="28" y="6" width="184" height="116" rx="8" fill="#24394d"/><rect x="36" y="14" width="168" height="94" rx="3" fill="url(#dkScr)"/>
-    <path d="M48 26h80M48 36h104M48 46h64" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".7"/>
-    <path d="M106 122h28l6 26h-40z" fill="#8f9ca7"/><rect x="74" y="146" width="92" height="9" rx="4.5" fill="#a9b5bf"/>
-    ${TAG(158, 56, 40)}</svg>`,
-  printer: `<svg viewBox="0 0 240 170" aria-hidden="true"><defs><linearGradient id="prBody" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e3e9ee"/><stop offset="1" stop-color="#b3c0ca"/></linearGradient></defs>
-    <rect x="62" y="10" width="116" height="34" rx="4" fill="#fff" stroke="#c5d0d8"/><path d="M76 22h70M76 31h52" stroke="#c5d0d8" stroke-width="4" stroke-linecap="round"/>
-    <rect x="24" y="40" width="192" height="92" rx="14" fill="url(#prBody)"/><rect x="24" y="40" width="192" height="16" rx="8" fill="#24394d" opacity=".85"/>
-    <rect x="52" y="104" width="118" height="12" rx="3" fill="#7d8a95"/><rect x="60" y="116" width="102" height="28" rx="2" fill="#fff" stroke="#c5d0d8"/>
-    <circle cx="190" cy="70" r="5" fill="#2f8f7f"/>${TAG(176, 82, 32)}</svg>`
+// Real 3D objects (CSS boxes: front, back, sides, top, bottom), spinning; the QR tag is on the front.
+const face = (cls, w, h, tf, inner = "") => `<div class="fc ${cls}" style="width:${w}px;height:${h}px;margin:${-h / 2}px 0 0 ${-w / 2}px;transform:${tf}">${inner}</div>`;
+/** A box w × h × d centred at (x, y, z); tone: its colour class; front / top: what is drawn on those faces. */
+const box = (x, y, z, w, h, d, tone, front = "", top = "", extra = "") => `<div class="cub ${tone}" style="transform:translate3d(${x}px,${y}px,${z}px)${extra}">
+  ${face("f", w, h, `translateZ(${d / 2}px)`, front)}${face("b", w, h, `rotateY(180deg) translateZ(${d / 2}px)`)}
+  ${face("r", d, h, `rotateY(90deg) translateZ(${w / 2}px)`)}${face("l", d, h, `rotateY(-90deg) translateZ(${w / 2}px)`)}
+  ${face("t", w, d, `rotateX(90deg) translateZ(${h / 2}px)`, top)}${face("u", w, d, `rotateX(-90deg) translateZ(${h / 2}px)`)}</div>`;
+const QRTAG = (w) => `<div class="tg" style="width:${w}px"><img src="assets/pims-qr.svg" alt=""><i></i></div>`;
+const SCREEN = tag => `<div class="scr"><span></span><span></span><span></span>${tag}</div>`;
+const ITEM_3D = {
+  laptop: () => `${box(0, 52, 10, 210, 10, 140, "alu", "", `<div class="kbd"></div><div class="pad"></div>`)}
+    <div class="cub" style="transform:translate3d(0px,47px,-58px) rotateX(-12deg)">${box(0, -68, 0, 210, 136, 8, "lid", SCREEN(QRTAG(40)))}</div>`,
+  desktop: () => `${box(0, -24, 0, 220, 140, 14, "lid", SCREEN(QRTAG(40)))}${box(0, 66, -8, 34, 42, 12, "alu")}${box(0, 91, 0, 112, 8, 70, "alu")}`,
+  printer: () => `${box(0, 28, 0, 200, 84, 140, "ptr", `<div class="slot"></div><div class="led"></div>${QRTAG(34)}`, `<div class="ptop"></div>`)}${box(0, -32, -46, 128, 40, 3, "paper")}`
 };
 const SCAN_ITEMS = [
   ["laptop", "2026-05-02-01-0012", "Laptop computer", "Core i7, 16 GB · ₱65,000.00", "PPE"],
@@ -76,7 +73,7 @@ const SCAN_ITEMS = [
 const OK_I = `<svg viewBox="0 0 52 52" aria-hidden="true"><circle class="c" cx="26" cy="26" r="23"/><path class="k" d="M15 27l7.5 7.5L37.5 19"/></svg>`;
 const scanCard = n => { const [kind, no, desc, more, type] = SCAN_ITEMS[n]; return `
   <div class="lp-scan-stage">
-    <div class="lp-turn-wrap"><div class="lp-turn">${ITEM_SVG[kind]}</div><div class="lp-floor" aria-hidden="true"></div></div>
+    <div class="lp-turn-wrap"><div class="lp-3d" aria-hidden="true"><div class="lp-turn">${ITEM_3D[kind]()}</div></div><div class="lp-floor" aria-hidden="true"></div></div>
     <div class="lp-frame" aria-hidden="true"><i class="lp-beam"></i><span class="lp-corner a"></span><span class="lp-corner b"></span><span class="lp-corner c"></span><span class="lp-corner d"></span></div>
     <div class="lp-ok">${OK_I}</div>
   </div>
@@ -100,7 +97,7 @@ function startLanding(root) {
     done = true;
     const turn = $(".lp-turn", body), now = getComputedStyle(turn).transform;
     turn.style.animation = "none"; turn.style.transform = now === "none" ? "" : now;
-    void turn.offsetWidth; turn.style.transition = "transform .5s ease"; turn.style.transform = "rotateY(0deg)";
+    void turn.offsetWidth; turn.style.transition = "transform .7s cubic-bezier(.3,.8,.3,1)"; turn.style.transform = "rotateX(-14deg) rotateY(-8deg)";
     $(".lp-scan-stage", body).classList.add("done"); $(".lp-scan-item", body).classList.add("in");
     $(".lp-scan-k", body).textContent = "Scanned";
   };

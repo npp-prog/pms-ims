@@ -189,7 +189,7 @@ export function renderLogin(root, mode = "signin") {
         <section class="lp-hero"><div class="lp-wrap lp-hero-grid">
           <div>
             <h1 class="lp-h1"><span>Property,</span> <span class="t">received and accounted for.</span></h1>
-            <div class="lp-cta"><button type="button" class="lp-btn primary lg" data-signin>Sign in</button></div>
+            <div class="lp-cta"><button type="button" class="lp-btn primary lg" data-signin>Sign in</button><a class="lp-btn ghost lg" href="#/guide">How to use PIMS</a></div>
             <div class="lp-verify"><img class="lp-qr" src="assets/pims-qr.svg" alt="" width="44" height="44" aria-hidden="true">
               <span class="lp-verify-txt"><b>Found a PIMS property tag?</b><small>Scan its QR code with your phone's camera: it shows the item and who is accountable for it.</small></span></div>
           </div>

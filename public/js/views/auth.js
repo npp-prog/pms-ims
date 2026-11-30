@@ -184,7 +184,7 @@ export function renderLogin(root, mode = "signin") {
   if (!$(".lp", root)) {
     root.innerHTML = `<div class="lp"><div class="lp-page">
       <a class="skip-link" href="#lp-main" id="lp-skip">Skip to content</a>
-      <header class="lp-head"><div class="lp-wrap lp-bar"><a class="lp-mark" href="#/" title="PIMS home"><img src="assets/apple-touch-icon.png" alt="PIMS home" width="30" height="30"></a>${topMenu()}</div></header>
+      <header class="lp-head"><div class="lp-wrap lp-bar"><a class="lp-mark" href="#/" title="PIMS home"><img src="assets/favicon.svg" alt="PIMS home" width="36" height="36"></a>${topMenu()}</div></header>
       <main id="lp-main" tabindex="-1">
         <section class="lp-hero"><div class="lp-wrap lp-hero-grid">
           <div>

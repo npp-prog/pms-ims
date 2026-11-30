@@ -1187,3 +1187,4 @@ a.lm-item:hover { background: #f3f8f9; }
 .lp-scan.still .lp-turn { animation-play-state: paused; }
 @media (max-width: 600px) { .lp-3d { transform: scale(.84); } }
 @media (prefers-reduced-motion: reduce) { .lp-scan .lp-turn { animation: none; transform: rotateX(-14deg) rotateY(-24deg); } }
+.lp-mark img[src$="favicon.svg"] { width: 36px; height: 36px; border-radius: 0; background: none; }

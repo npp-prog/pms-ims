@@ -28,7 +28,11 @@ function registry(main, itemType) {
   // items issued on a PAR / ICS that Accounting has not posted are listed too ("Recorded by GSO, not yet posted"),
   // so their ID tags can be printed and attached on issuance
   const twins = twinsByRegistryItem(awaitingPosting());
-  const rows = [...fundAssets(), ...awaitingPosting().filter(a => !registryTwin(a))].filter(a => a.itemType === itemType && a.status !== "cancelled");
+  // period: only the items added (acquired) from / to those dates
+  const per = addedPeriod[itemType] ||= { from: "", to: "" };
+  const inPeriod = a => (!per.from || String(a.dateAcquired || "") >= per.from) && (!per.to || String(a.dateAcquired || "") <= per.to);
+  const rows = [...fundAssets(), ...awaitingPosting().filter(a => !registryTwin(a))].filter(a => a.itemType === itemType && a.status !== "cancelled" && inPeriod(a));
+  const perText = per.from || per.to ? `acquired ${per.from ? `from ${fmtDate(per.from)} ` : ""}${per.to ? `to ${fmtDate(per.to)}` : "to date"}`.trim() : "";
   const toPost = a => (twins.get(a.id) || []).map(x => `${x.source.kind.toUpperCase()} ${x.source.number}`);
   const docNo = a => a.parIcs?.number || (["par", "ics"].includes(a.source?.kind) ? a.source.number : "") || "";
   const pending = a => !inRegistry(a);
@@ -38,8 +42,12 @@ function registry(main, itemType) {
     <div class="btn-row">
       ${canMove ? `<span class="small muted sel-hint" id="selhint">Tick items to transfer, return or dispose</span><button class="btn" data-mv="transfer" disabled>Transfer (${ppe ? "PTR" : "ITR"})</button><button class="btn" data-mv="return" disabled>Return (${ppe ? "PRS" : "RRSP"})</button><button class="btn danger" data-mv="dispose" disabled>Dispose</button>` : ""}</div></div>
     ${(() => { const w = awaitingPosting().filter(a => a.itemType === itemType && !registryTwin(a)); return w.length ? `<div class="notice info">${w.length} item${w.length === 1 ? "" : "s"} issued on ${ppe ? "PAR" : "ICS"} (${money(w.reduce((t, a) => t + a.cost, 0))}) ${w.length === 1 ? "is" : "are"} not in the registry yet — ${w.length === 1 ? "it enters" : "they enter"} once Accounting posts the ${ppe ? "PAR" : "ICS"}. ${can("post") ? `<a href="#/posting">Open For Posting</a>` : ""}</div>` : ""; })()}
-    <div class="card" id="t"></div>
+    <div class="card"><div class="table-tools period" data-nodirty><div><label for="pf">Added from</label><input type="date" id="pf" value="${esc(per.from)}"></div><div><label for="pt">to</label><input type="date" id="pt" value="${esc(per.to)}"></div>${per.from || per.to ? `<button type="button" class="btn sm" id="pclr">Clear period</button>` : ""}<div class="grow small muted" style="align-self:center">${perText ? `Showing the items ${esc(perText)} (date acquired).` : "Choose dates to list only the items added in that period (date acquired)."}</div></div><div id="t"></div></div>
     <div class="btn-row end"><span class="small muted" style="align-self:center">Print the items listed (filters apply):</span><button class="btn sm" id="lc">Ledger Cards</button><button class="btn sm" id="pc">Property Cards</button><button class="btn sm" id="tg">ID tags (QR)</button><button class="btn sm" id="csv">CSV</button><button class="btn sm" id="pr">Register</button></div>`;
+  const setPer = (k, v) => { per[k] = v; registry(main, itemType); };
+  $("#pf", main).onchange = e => setPer("from", e.target.value);
+  $("#pt", main).onchange = e => setPer("to", e.target.value);
+  $("#pclr", main) && ($("#pclr", main).onclick = () => { per.from = per.to = ""; registry(main, itemType); });
   const sel = new Set();
   const t = renderTable($("#t", main), {
     id: "assets-" + itemType, rows, pageSize: 50, showFilters: 1, cls: "compact",
@@ -85,12 +93,13 @@ function registry(main, itemType) {
   $("#pc", main).onclick = () => printCards(t.rows(), "property");
   $("#tg", main).onclick = () => printTags(sel.size ? [...sel].map(assetById).filter(Boolean) : t.rows(), sel.size);
   const headers = ["Fund", ppe ? "Property No." : "Item No.", ppe ? "PAR No." : "ICS No.", "Description", "Specification", "Account", "Date Acquired", "Qty", "Unit", "Cost", ...(ppe ? ["Residual", "Useful Life", "Accum. Depr.", "Carrying Amount"] : []), "Accountable Officer", "Office", "Status", "Source"];
-  $("#csv", main).onclick = () => downloadCSV(`${ppe ? "PPE" : "SemiExpendable"}-${S.fund}-${today()}`, headers, t.rows().map(a => [a.fund, a.propertyNo, docNo(a), a.description, a.specs || "", a.accountCode, a.dateAcquired, a.qty, a.unit, a.cost,
+  $("#csv", main).onclick = () => downloadCSV(`${ppe ? "PPE" : "SemiExpendable"}-${S.fund}-${per.from || per.to ? `added-${per.from || "start"}-to-${per.to || today()}` : today()}`, headers, t.rows().map(a => [a.fund, a.propertyNo, docNo(a), a.description, a.specs || "", a.accountCode, a.dateAcquired, a.qty, a.unit, a.cost,
     ...(ppe ? [a.residualValue, a.usefulLifeYears, accum(a, runs), round2(a.cost - accum(a, runs))] : []), a.holder?.name, a.holder?.office, STATUS[a.status]?.[0], sourceText(a)]));
-  $("#pr", main).onclick = () => printForm(tableReportHtml(ppe ? "REGISTER OF PROPERTY, PLANT AND EQUIPMENT" : "REGISTRY OF SEMI-EXPENDABLE PROPERTY ISSUED", `${fundName(S.fund)} · as of ${fmtDate(today())}`,
+  $("#pr", main).onclick = () => printForm(tableReportHtml(ppe ? "REGISTER OF PROPERTY, PLANT AND EQUIPMENT" : "REGISTRY OF SEMI-EXPENDABLE PROPERTY ISSUED", `${fundName(S.fund)} · ${perText ? `items ${perText}` : `as of ${fmtDate(today())}`}`,
     [ppe ? "Property No." : "Item No.", ppe ? "PAR No." : "ICS No.", "Description", "Specification", "Account", "Acquired", "Qty", "Cost", ...(ppe ? ["Accum. Depr.", "Carrying"] : []), "Accountable Officer"],
     t.rows().map(a => [a.propertyNo, docNo(a), a.description, a.specs || "", a.accountCode, fmtDate(a.dateAcquired), `${qty(a.qty)} ${a.unit}`, num(a.cost), ...(ppe ? [num(accum(a, runs)), num(a.cost - accum(a, runs))] : []), a.holder?.name || ""])), "landscape");
 }
+const addedPeriod = {}; // the period chosen on each registry (kept while PIMS is open)
 export function ppe(main) { registry(main, "ppe"); }
 ppe.deps = ["r:assets", "r:docs", "r:depr", "r:attachments", "fund"];
 export function sx(main) { registry(main, "sx"); }

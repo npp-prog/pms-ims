@@ -3,7 +3,7 @@
 import { S, can, settings, activeUsers } from "../state.js";
 import { $, $$, esc, money, num, qty, fmtDate, manilaToday, renderTable, openModal, downloadCSV, toast, busy, officeSelect, opts } from "../ui.js";
 import { fundName, accountName, isDistributionAccount } from "../core/catalog.js";
-import { stockCards, numberingFor, remainingQty } from "../core/logic.js";
+import { stockCards, numberingFor, remainingQty, round2 } from "../core/logic.js";
 import { issueRisFromStock } from "../data.js";
 
 import { printForm, stockCardHtml, tableReportHtml } from "../print.js";
@@ -18,6 +18,7 @@ function sourcesOf(stockNo) {
 }
 
 const st = { asOf: "" };
+const per = { from: "", to: "" }; // supplies received (added) in a period
 const typeOf = c => isDistributionAccount(c.accountCode) ? "dist" : "cons";
 const TYPE = { cons: ["Consumable", "b-info"], dist: ["For distribution", "b-gold"] };
 const sumMoves = (c, type) => c.moves.filter(m => m.type === type).reduce((t, m) => t + m.qty, 0);
@@ -27,7 +28,11 @@ const lastCost = c => [...c.moves].reverse().find(m => m.type === "receipt")?.un
  *  less what was issued on RIS — with its Stock Card and Supplies Ledger Card. */
 export function stock(main) {
   const asOf = st.asOf || "", canIssue = can("issue") && !asOf, sel = new Set();
-  const cards = stockCards(S.d.airs, S.d.docs, S.fund, asOf).filter(c => c.moves.length);
+  const inP = m => m.type === "receipt" && (!per.from || String(m.date) >= per.from) && (!per.to || String(m.date) <= per.to);
+  const added = c => c.moves.filter(inP), addedQty = c => added(c).reduce((t, m) => t + m.qty, 0), addedVal = c => round2(added(c).reduce((t, m) => t + m.qty * m.unitCost, 0));
+  const hasPer = !!(per.from || per.to);
+  const perText = hasPer ? `received ${per.from ? `from ${fmtDate(per.from)} ` : ""}${per.to ? `to ${fmtDate(per.to)}` : "to date"}`.trim() : "";
+  const cards = stockCards(S.d.airs, S.d.docs, S.fund, asOf).filter(c => c.moves.length && (!hasPer || added(c).length));
   const val = t => cards.filter(c => typeOf(c) === t).reduce((x, c) => x + c.balValue, 0);
   main.innerHTML = `<div class="page-head"><div><h1>Inventory Registry</h1></div></div>
     <div class="stats">
@@ -35,7 +40,8 @@ export function stock(main) {
       <div class="stat"><span class="n">${money(val("cons"))}</span><span class="l">Consumable — on hand</span></div>
       <div class="stat"><span class="n">${money(val("dist"))}</span><span class="l">For distribution — on hand</span></div>
       <div class="stat"><span class="n">${money(val("cons") + val("dist"))}</span><span class="l">Total inventory${asOf ? ` as of ${fmtDate(asOf)}` : ""}</span></div></div>
-    <div class="card"><div class="table-tools" data-nodirty><div><label>As of</label><input type="date" id="asof" value="${esc(asOf)}"></div><div class="grow small muted" style="align-self:center">${asOf ? "Balances at the end of that day." : "Leave blank for today's balances."}</div></div><div id="t"></div></div>
+    <div class="card"><div class="table-tools" data-nodirty><div><label>As of</label><input type="date" id="asof" value="${esc(asOf)}"></div><div class="grow small muted" style="align-self:center">${asOf ? "Balances at the end of that day." : "Leave blank for today's balances."}</div></div>
+      <div class="table-tools period" data-nodirty><div><label for="pf">Added from</label><input type="date" id="pf" value="${esc(per.from)}"></div><div><label for="pt">to</label><input type="date" id="pt" value="${esc(per.to)}"></div>${per.from || per.to ? `<button type="button" class="btn sm" id="pclr">Clear period</button>` : ""}<div class="grow small muted" style="align-self:center">${hasPer ? `Showing the supplies ${esc(perText)} (AIR date received); the period columns show what came in.` : "Choose dates to list only the supplies received in that period."}</div></div><div id="t"></div></div>
     <div class="btn-row end"><span class="small muted" style="align-self:center">For the items listed (filters apply):</span><button class="btn sm" id="bsc">Stock Cards</button><button class="btn sm" id="bslc">Supplies Ledger Cards</button><button class="btn sm" id="csv">CSV</button><button class="btn sm primary" id="pr">Print registry</button></div>`;
   const t = renderTable($("#t", main), {
     id: canIssue ? "stock-issue" : "stock", rows: cards, pageSize: 50, defaultSort: canIssue ? 1 : 0, // the tick box comes first when the GSO can issue
@@ -44,7 +50,7 @@ export function stock(main) {
     filters: [
       { key: "ty", label: "Type", options: [["cons", "Consumable"], ["dist", "For distribution"]], test: (c, v) => typeOf(c) === v },
       { key: "a", label: "Account", options: [...new Set(cards.map(c => c.accountCode))].sort().map(c => [c, `${c} ${accountName(c)}`]), test: (c, v) => c.accountCode === v },
-      { key: "b", label: "Balance", options: [["on", "On hand"], ["zero", "Fully issued"]], value: "on", test: (c, v) => v === "on" ? c.balQty > 0 : c.balQty <= 0 }
+      { key: "b", label: "Balance", options: [["on", "On hand"], ["zero", "Fully issued"]], value: hasPer ? "" : "on", test: (c, v) => v === "on" ? c.balQty > 0 : c.balQty <= 0 }
     ],
     columns: [
       ...(canIssue ? [{ label: "", render: c => c.available > 0 ? `<input type="checkbox" data-nodirty data-sel="${esc(c.stockNo)}" ${sel.has(c.stockNo) ? "checked" : ""} title="Tick to issue on an RIS">` : "" }] : []),
@@ -52,6 +58,8 @@ export function stock(main) {
       { label: "Description", render: c => `${esc(c.description)}<div class="xs muted">${esc(c.accountCode)} ${esc(accountName(c.accountCode))}</div>`, sort: c => c.description },
       { label: "Type", render: c => `<span class="badge ${TYPE[typeOf(c)][1]}">${TYPE[typeOf(c)][0]}</span>`, sort: c => typeOf(c) },
       { label: "Unit", render: c => esc(c.unit) },
+      ...(hasPer ? [{ label: "Added in period", render: c => `<b>${qty(addedQty(c))}</b>`, sort: addedQty, cls: "right", headCls: "right" },
+        { label: "Value added", render: c => money(addedVal(c)), sort: addedVal, cls: "right", headCls: "right" }] : []),
       { label: "Received", render: c => qty(sumMoves(c, "receipt")), sort: c => sumMoves(c, "receipt"), cls: "right", headCls: "right" },
       { label: "Issued", render: c => qty(sumMoves(c, "issue")), sort: c => sumMoves(c, "issue"), cls: "right", headCls: "right" },
       { label: "Balance", render: c => `<b>${qty(c.balQty)}</b>`, sort: c => c.balQty, cls: "right", headCls: "right" },
@@ -62,7 +70,9 @@ export function stock(main) {
       { label: "Value", render: c => money(c.balValue), sort: c => c.balValue, cls: "right", headCls: "right" }
     ],
     empty: "No supplies in this view.",
-    footer: list => `<tr><td colspan="${canIssue ? 11 : 10}" class="right">Total (${list.length})</td><td class="right">${money(list.reduce((x, c) => x + c.balValue, 0))}</td></tr>`,
+    footer: list => hasPer
+      ? `<tr><td colspan="${canIssue ? 5 : 4}" class="right">Total (${list.length})</td><td></td><td class="right">${money(list.reduce((x, c) => x + addedVal(c), 0))}</td><td colspan="6"></td><td class="right">${money(list.reduce((x, c) => x + c.balValue, 0))}</td></tr>`
+      : `<tr><td colspan="${canIssue ? 11 : 10}" class="right">Total (${list.length})</td><td class="right">${money(list.reduce((x, c) => x + c.balValue, 0))}</td></tr>`,
     onRow: c => cardModal(c)
   });
   // RIS for the ticked items on hand
@@ -77,12 +87,16 @@ export function stock(main) {
     $("#ris", main).onclick = () => risModal(cards.filter(c => sel.has(c.stockNo)));
   }
   $("#asof", main).onchange = e => { st.asOf = e.target.value; stock(main); };
-  const headers = ["Stock No.", "Description", "Type", "Account", "Unit", "Received", "Issued", "Balance Qty", "Reserved (RIS not posted)", "Available", "Unit Cost", "Balance Value"];
-  const data = () => t.rows().map(c => [c.stockNo, c.description, TYPE[typeOf(c)][0], c.accountCode, c.unit, sumMoves(c, "receipt"), sumMoves(c, "issue"), c.balQty, c.reserved, c.available, lastCost(c), c.balValue]);
-  $("#csv", main).onclick = () => downloadCSV(`Inventory-Registry-${S.fund}-${asOf || "today"}`, headers, data());
-  $("#pr", main).onclick = () => printForm(tableReportHtml("INVENTORY REGISTRY — SUPPLIES (CONSUMABLE AND FOR DISTRIBUTION)", `${fundName(S.fund)} · as of ${fmtDate(asOf || new Date())}`,
-    headers, data().map(r => [r[0], r[1], r[2], `${r[3]} ${accountName(r[3])}`, r[4], qty(r[5]), qty(r[6]), qty(r[7]), r[8] ? qty(r[8]) : "", qty(r[9]), num(r[10]), num(r[11])]),
-    ["", `TOTAL (${t.rows().length})`, "", "", "", "", "", "", "", "", "", num(t.rows().reduce((x, c) => x + c.balValue, 0))]), "portrait");
+  $("#pf", main).onchange = e => { per.from = e.target.value; stock(main); };
+  $("#pt", main).onchange = e => { per.to = e.target.value; stock(main); };
+  $("#pclr", main) && ($("#pclr", main).onclick = () => { per.from = per.to = ""; stock(main); });
+  const headers = ["Stock No.", "Description", "Type", "Account", "Unit", ...(hasPer ? ["Added in Period", "Value Added"] : []), "Received", "Issued", "Balance Qty", "Reserved (RIS not posted)", "Available", "Unit Cost", "Balance Value"];
+  const data = () => t.rows().map(c => [c.stockNo, c.description, TYPE[typeOf(c)][0], c.accountCode, c.unit, ...(hasPer ? [addedQty(c), addedVal(c)] : []), sumMoves(c, "receipt"), sumMoves(c, "issue"), c.balQty, c.reserved, c.available, lastCost(c), c.balValue]);
+  $("#csv", main).onclick = () => downloadCSV(`Inventory-Registry-${S.fund}-${hasPer ? `added-${per.from || "start"}-to-${per.to || "today"}` : asOf || "today"}`, headers, data());
+  const k = hasPer ? 2 : 0; // the two period columns come after Unit
+  $("#pr", main).onclick = () => printForm(tableReportHtml("INVENTORY REGISTRY — SUPPLIES (CONSUMABLE AND FOR DISTRIBUTION)", `${fundName(S.fund)} · ${hasPer ? `supplies ${perText} · ` : ""}as of ${fmtDate(asOf || new Date())}`,
+    headers, data().map(r => [r[0], r[1], r[2], `${r[3]} ${accountName(r[3])}`, r[4], ...(hasPer ? [qty(r[5]), num(r[6])] : []), qty(r[5 + k]), qty(r[6 + k]), qty(r[7 + k]), r[8 + k] ? qty(r[8 + k]) : "", qty(r[9 + k]), num(r[10 + k]), num(r[11 + k])]),
+    ["", `TOTAL (${t.rows().length})`, "", "", "", ...(hasPer ? ["", num(t.rows().reduce((x, c) => x + addedVal(c), 0))] : []), "", "", "", "", "", "", num(t.rows().reduce((x, c) => x + c.balValue, 0))]), "portrait");
   const bulk = ledger => { const list = t.rows(); if (!list.length) return toast("No items to print.", "err"); printForm(list.map(c => stockCardHtml(c, S.fund, ledger)).join(""), "portrait"); };
   $("#bsc", main).onclick = () => bulk(false);
   $("#bslc", main).onclick = () => bulk(true);

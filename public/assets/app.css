@@ -888,3 +888,7 @@ form:has(select[name=transferType] option[value="others"]:checked) [data-other] 
 .side-brand .brand { white-space: normal; }
 .side-brand .brand b { line-height: 1.15; }
 .side-brand .brand span { display: block; margin-top: 2px; line-height: 1.25; }
+
+/* Registries: the period of items added (from / to) */
+.table-tools.period { padding-top: 0; }
+.table-tools.period input[type=date] { min-width: 0; }

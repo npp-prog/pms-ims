@@ -1188,3 +1188,7 @@ a.lm-item:hover { background: #f3f8f9; }
 @media (max-width: 600px) { .lp-3d { transform: scale(.84); } }
 @media (prefers-reduced-motion: reduce) { .lp-scan .lp-turn { animation: none; transform: rotateX(-14deg) rotateY(-24deg); } }
 .lp-mark img[src$="favicon.svg"] { width: 36px; height: 36px; border-radius: 0; background: none; }
+
+/* The seal and name at the top of the public pages lead to the home (sign-in) page */
+.pt-home { display: flex; align-items: center; gap: .75rem; min-width: 0; flex: 1; color: inherit; text-decoration: none; }
+.pt-home:hover b { text-decoration: underline; }

@@ -168,7 +168,7 @@ export async function renderPublicTag(root, id, onSignIn) {
   const row = (k, v) => v ? `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>` : "";
   const STATUS = { active: "In use", returned: "Returned to the GSO", disposed: "Disposed" };
   root.innerHTML = `<div class="center-screen" role="main"><div class="auth-box public-tag">
-      <div class="pt-head"><img src="assets/municipal-seal.png" alt="Seal of the Municipality of Candoni"><div><b>PIMS</b><span>Property &amp; Inventory Management · Municipal Government of Candoni</span></div></div>
+      <div class="pt-head"><a class="pt-home" href="#/" title="Home"><img src="assets/municipal-seal.png" alt="Seal of the Municipality of Candoni"><div><b>PIMS</b><span>Property &amp; Inventory Management · Municipal Government of Candoni</span></div></a></div>
       ${a ? `<h1 class="pt-no">${esc(a.propertyNo || "No property number")}</h1><p class="muted" style="margin-top:-.2rem">${esc(a.description || "")}</p>
         <dl class="kv">${row("Account", a.accountCode ? `${a.accountCode} ${accountName(a.accountCode)}` : "")}${row("Fund", a.fund ? fundName(a.fund) : "")}
           ${row("Type", a.itemType === "sx" ? "Semi-expendable property" : "Property, plant and equipment")}${row("Date acquired", a.dateAcquired ? fmtDate(a.dateAcquired) : "")}

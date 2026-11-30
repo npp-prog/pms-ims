@@ -1145,3 +1145,20 @@ a.lm-item:hover { background: #f3f8f9; }
 .lp-scan .lp-route-foot { text-align: left; }
 .lp-hero-grid { min-height: calc(100vh - 64px - 230px); }
 @media (max-width: 600px) { .lp-scan-stage { height: 200px; } .lp-scan .lp-tagbox { width: 160px; height: 160px; } .lp-ok { width: 90px; height: 90px; } .lp-ok svg { width: 80px; height: 80px; } }
+
+/* The item turning with its QR tag (the user's request), scanned, then checked */
+.lp-scan-stage { height: 250px; perspective: 800px; }
+.lp-turn-wrap { position: relative; width: 250px; display: grid; justify-items: center; }
+.lp-turn { width: 240px; transform-style: preserve-3d; animation: lp-turn 5s ease-in-out infinite; filter: drop-shadow(0 16px 18px rgba(22,38,54,.22)); }
+.lp-turn svg { display: block; width: 100%; height: auto; }
+@keyframes lp-turn { 0%, 100% { transform: rotateY(-38deg); } 50% { transform: rotateY(38deg); } }
+.lp-floor { width: 190px; height: 14px; margin-top: 6px; border-radius: 50%; background: radial-gradient(closest-side, rgba(22,38,54,.18), transparent); }
+.lp-scan.still .lp-turn { animation-play-state: paused; }
+.lp-frame { position: absolute; inset: 10px calc(50% - 140px); pointer-events: none; }
+.lp-frame .lp-beam { left: 8px; right: 8px; top: 8px; opacity: 1; animation: lp-beam2 1.7s ease-in-out infinite; }
+@keyframes lp-beam2 { 0% { top: 8px; } 50% { top: calc(100% - 11px); } 100% { top: 8px; } }
+.lp-scan-stage.done .lp-frame { opacity: 0; transition: opacity .3s; }
+.lp-scan-stage.done .lp-turn-wrap { filter: blur(1.2px); opacity: .55; transition: filter .4s .3s, opacity .4s .3s; }
+.lp-scan.still .lp-frame .lp-beam { animation: none; opacity: 0; }
+@media (max-width: 600px) { .lp-scan-stage { height: 220px; } .lp-turn { width: 210px; } .lp-turn-wrap { width: 220px; } .lp-frame { inset: 6px calc(50% - 124px); } }
+@media (prefers-reduced-motion: reduce) { .lp-turn { animation: none; } }

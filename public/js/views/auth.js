@@ -48,20 +48,40 @@ const topMenu = () => `<nav class="lm" aria-label="LGU systems and pages">
       <div class="lm-panel lm-phone" id="lm-phone" hidden>${appsHtml()}<section class="lm-phone-end">${ext(OFFICIAL_WEBSITE, "Official Website", "")}${ext(SOCIAL_MEDIA, "Social Media", "")}<a href="#/guide">How to use PIMS</a><a href="#/privacy">Privacy</a></section></div></div>
   </nav>`;
 
-// The hero's moving card: a sample item's QR tag being scanned, then a check in a circle; then the next item (sample data).
+// The hero's moving card: a sample item (a laptop, a desktop computer, a printer) turning slowly, with its QR property tag;
+// the tag is scanned, the item stops facing front and a check in a circle appears; then the next item (sample data).
+const TAG = (x, y, w) => `<g transform="translate(${x} ${y})"><rect width="${w}" height="${w + 9}" rx="3" fill="#fff" stroke="#b9dbdb"/><image href="assets/pims-qr.svg" x="3" y="3" width="${w - 6}" height="${w - 6}"/><rect x="3" y="${w - 1}" width="${w - 6}" height="5" rx="1" fill="#558b8c"/></g>`;
+const ITEM_SVG = {
+  laptop: `<svg viewBox="0 0 240 170" aria-hidden="true"><defs><linearGradient id="lpScr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e4eef1"/><stop offset="1" stop-color="#b8cdd6"/></linearGradient><linearGradient id="lpBase" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d9e0e6"/><stop offset="1" stop-color="#a9b5bf"/></linearGradient></defs>
+    <rect x="32" y="8" width="176" height="118" rx="9" fill="#24394d"/><rect x="41" y="17" width="158" height="99" rx="3" fill="url(#lpScr)"/>
+    <path d="M52 28h70M52 38h96M52 48h58" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".7"/>
+    <path d="M8 130h224l-12 18a8 8 0 0 1-7 4H27a8 8 0 0 1-7-4z" fill="url(#lpBase)"/><rect x="98" y="131" width="44" height="5" rx="2.5" fill="#8f9ca7"/>
+    ${TAG(150, 58, 42)}</svg>`,
+  desktop: `<svg viewBox="0 0 240 170" aria-hidden="true"><defs><linearGradient id="dkScr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e4eef1"/><stop offset="1" stop-color="#b8cdd6"/></linearGradient></defs>
+    <rect x="28" y="6" width="184" height="116" rx="8" fill="#24394d"/><rect x="36" y="14" width="168" height="94" rx="3" fill="url(#dkScr)"/>
+    <path d="M48 26h80M48 36h104M48 46h64" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".7"/>
+    <path d="M106 122h28l6 26h-40z" fill="#8f9ca7"/><rect x="74" y="146" width="92" height="9" rx="4.5" fill="#a9b5bf"/>
+    ${TAG(158, 56, 40)}</svg>`,
+  printer: `<svg viewBox="0 0 240 170" aria-hidden="true"><defs><linearGradient id="prBody" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e3e9ee"/><stop offset="1" stop-color="#b3c0ca"/></linearGradient></defs>
+    <rect x="62" y="10" width="116" height="34" rx="4" fill="#fff" stroke="#c5d0d8"/><path d="M76 22h70M76 31h52" stroke="#c5d0d8" stroke-width="4" stroke-linecap="round"/>
+    <rect x="24" y="40" width="192" height="92" rx="14" fill="url(#prBody)"/><rect x="24" y="40" width="192" height="16" rx="8" fill="#24394d" opacity=".85"/>
+    <rect x="52" y="104" width="118" height="12" rx="3" fill="#7d8a95"/><rect x="60" y="116" width="102" height="28" rx="2" fill="#fff" stroke="#c5d0d8"/>
+    <circle cx="190" cy="70" r="5" fill="#2f8f7f"/>${TAG(176, 82, 32)}</svg>`
+};
 const SCAN_ITEMS = [
-  ["2026-05-02-01-0011", "Desktop computer", "Core i7, 16 GB · ₱58,000.00", "PPE"],
-  ["SPLV-2026-05-0001", "Office chair, ergonomic", "4 pcs · ₱26,000.00", "Semi-expendable"],
-  ["2026-05-05-01-0014", "Motorcycle", "125 cc · ₱98,000.00", "PPE"]
+  ["laptop", "2026-05-02-01-0012", "Laptop computer", "Core i7, 16 GB · ₱65,000.00", "PPE"],
+  ["desktop", "2026-05-02-01-0011", "Desktop computer", "Core i7, 16 GB · ₱58,000.00", "PPE"],
+  ["printer", "SPHV-2026-05-0003", "Printer, laser", "Duplex, network · ₱38,000.00", "Semi-expendable"]
 ];
 const OK_I = `<svg viewBox="0 0 52 52" aria-hidden="true"><circle class="c" cx="26" cy="26" r="23"/><path class="k" d="M15 27l7.5 7.5L37.5 19"/></svg>`;
-const scanCard = (n, done) => { const [no, desc, more, type] = SCAN_ITEMS[n]; return `
-  <div class="lp-scan-stage${done ? " done" : ""}">
-    <div class="lp-tagbox"><img src="assets/pims-qr.svg" alt="" width="150" height="150"><i class="lp-beam" aria-hidden="true"></i><span class="lp-corner a"></span><span class="lp-corner b"></span><span class="lp-corner c"></span><span class="lp-corner d"></span></div>
+const scanCard = n => { const [kind, no, desc, more, type] = SCAN_ITEMS[n]; return `
+  <div class="lp-scan-stage">
+    <div class="lp-turn-wrap"><div class="lp-turn">${ITEM_SVG[kind]}</div><div class="lp-floor" aria-hidden="true"></div></div>
+    <div class="lp-frame" aria-hidden="true"><i class="lp-beam"></i><span class="lp-corner a"></span><span class="lp-corner b"></span><span class="lp-corner c"></span><span class="lp-corner d"></span></div>
     <div class="lp-ok">${OK_I}</div>
   </div>
-  <div class="lp-scan-k">${done ? "Scanned" : "Scanning the tag…"}</div>
-  <div class="lp-scan-item${done ? " in" : ""}"><div class="lp-no">${esc(no)}</div><b>${esc(desc)}</b><small>${esc(more)}</small><span class="lp-chip">${esc(type)}</span></div>`; };
+  <div class="lp-scan-k">Scanning the tag…</div>
+  <div class="lp-scan-item"><div class="lp-no">${esc(no)}</div><b>${esc(desc)}</b><small>${esc(more)}</small><span class="lp-chip">${esc(type)}</span></div>`; };
 
 /** The scanned item: it stops when the page is left, and holds while the sign-in card is open, the tab is hidden, or paused. */
 function startLanding(root) {
@@ -69,17 +89,30 @@ function startLanding(root) {
   const alive = () => document.body.contains(page);
   const live = () => !document.hidden && !page.classList.contains("frozen");
   const still = reduced();
-  const card = $("#lp-scan", root); let n = 0, done = still, paused = still, held = false;
-  const draw = () => { $(".lp-scan-body", card).innerHTML = scanCard(n, done); card.classList.toggle("still", paused || !live()); };
+  const card = $("#lp-scan", root), body = $(".lp-scan-body", card);
+  let n = 0, done = false, paused = still, held = false;
+  const show = () => { // a new item: turning, being scanned
+    body.innerHTML = scanCard(n); done = false;
+    card.classList.toggle("still", paused || !live());
+    if (still) check();
+  };
+  const check = () => { // scanned: the item turns back to face the front, then the check
+    done = true;
+    const turn = $(".lp-turn", body), now = getComputedStyle(turn).transform;
+    turn.style.animation = "none"; turn.style.transform = now === "none" ? "" : now;
+    void turn.offsetWidth; turn.style.transition = "transform .5s ease"; turn.style.transform = "rotateY(0deg)";
+    $(".lp-scan-stage", body).classList.add("done"); $(".lp-scan-item", body).classList.add("in");
+    $(".lp-scan-k", body).textContent = "Scanned";
+  };
   const tick = () => {
     if (!alive()) return;
-    if (!paused && !held && live()) { if (done) { n = (n + 1) % SCAN_ITEMS.length; done = false; } else done = true; draw(); }
-    setTimeout(tick, done ? 3000 : 2200);
+    if (!paused && !held && live()) { if (done) { n = (n + 1) % SCAN_ITEMS.length; show(); } else check(); }
+    setTimeout(tick, done ? 3200 : 2600);
   };
-  draw(); if (!still) setTimeout(tick, 2200);
+  show(); if (!still) setTimeout(tick, 2600);
   card.onmouseenter = card.onfocusin = () => { held = true; }; card.onmouseleave = card.onfocusout = () => { held = false; };
   const sp = $("#lp-scan-pause", root);
-  if (sp) sp.onclick = () => { paused = !paused; sp.innerHTML = paused ? PLAY_I : PAUSE_I; sp.setAttribute("aria-pressed", String(paused)); sp.setAttribute("aria-label", `${paused ? "Play" : "Pause"} the sample scan`); draw(); };
+  if (sp) sp.onclick = () => { paused = !paused; sp.innerHTML = paused ? PLAY_I : PAUSE_I; sp.setAttribute("aria-pressed", String(paused)); sp.setAttribute("aria-label", `${paused ? "Play" : "Pause"} the sample scan`); card.classList.toggle("still", paused); };
 }
 
 /** The sign-in card as a dialog: focus kept inside, Esc / × / a click outside closes it, the focus goes back. */

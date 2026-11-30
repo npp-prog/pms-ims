@@ -229,7 +229,7 @@ function savedRsmi(main, pane, x) {
   const r = withIds(docs, rsmi(docs, S.fund, "", "")), je = rsmiEntry(r.lines);
   const [label, cls] = RSMI_BADGE[x.status] || [x.status, ""];
   pane.innerHTML = `<div class="card-head" style="margin-bottom:.4rem"><h3 style="margin:0">RSMI No. ${esc(x.number)}</h3><span class="badge ${cls}">${esc(label)}</span></div>
-    <p class="xs muted" style="margin:0 0 .6rem">${x.month ? esc(monthName(x.month)) : `${fmtDate(x.from)} to ${fmtDate(x.to)}`} · prepared by ${esc(x.createdBy?.name || "")}${x.posting?.posted ? ` · posted ${fmtDate(x.posting.date)}, ${esc(x.posting.ref)}` : ""}</p>
+    <p class="xs muted" style="margin:0 0 .6rem">${x.month ? esc(monthName(x.month)) : `${fmtDate(x.from)} to ${fmtDate(x.to)}`} · prepared by ${esc(x.createdBy?.name || "")}${x.posting?.posted ? ` · posted ${fmtDate(x.posting.date)}, ${esc(x.posting.ref)}${x.posting.remarks ? ` · ${esc(x.posting.remarks)}` : ""}` : ""}</p>
     ${linesHtml(r, null)}${r.lines.length ? entryHtml(je, `To record the supplies and materials issued per RSMI No. ${esc(x.number)}.`) : ""}
     ${can("post") && x.status === "submitted" ? `<form class="grid g3" id="rpf" style="margin-top:1rem" data-nodirty><div><label class="req">Posting date</label><input type="date" name="date" value="${manilaToday()}"></div>
       <div><label class="req">JEV / reference no.</label><input name="ref"></div><div style="align-self:end"><button class="btn primary" type="submit">Post RSMI and its ${x.risIds.length} RIS</button></div></form>` : ""}
@@ -260,7 +260,7 @@ function docMonitor(main, out, tab) {
   const status = d => d.status === "cancelled" ? "Cancelled" : d.posting?.posted ? "Posted" : "For posting";
   const rows = kind === "car"
     ? (S.d.ccars || []).filter(c => c.fund === S.fund && inRange(c.date)).map(c => ({ id: c.id, href: `#/car/${c.id}`, date: c.date, number: c.number, who: c.receipt?.name || c.endUserName || "",
-        office: c.office, items: (c.lines || []).length, amount: c.total, status: status(c), ref: c.posting?.ref || "", detail: c.supplier }))
+        office: c.office, items: (c.lines || []).length, amount: c.total, status: c.status === "cancelled" || c.posting?.posted ? status(c) : "Accepted", ref: c.posting?.ref || "", detail: c.supplier }))
     : fundDocs().filter(d => d.docType === kind && inRange(d.date)).map(d => ({ id: d.id, href: `#/issuances/${d.id}`, date: d.date, number: d.number, who: d.recipient?.name || "",
         office: d.recipient?.office || d.office || "", items: (d.lines || []).length, amount: d.total, status: status(d), ref: d.posting?.ref || "", detail: d.airNo ? `AIR ${d.airNo}` : "" }));
   out.innerHTML = `<p class="small muted">Every ${label} dated in the period. Click a column heading to sort it (again to reverse); search by ${label} No., name or office.</p><div id="mt"></div>`;

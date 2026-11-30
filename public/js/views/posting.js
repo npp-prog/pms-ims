@@ -1,6 +1,6 @@
 // Accounting: indicates whether each AIR's supply receipt and its PAR / ICS / RIS are posted in the registry.
 import { S, can, fundAirs, docsOfAir, registeredAssets } from "../state.js";
-import { $, $$, esc, busy, money, fmtDate, manilaToday, renderTable, openModal, confirmBox, postBadge, downloadCSV } from "../ui.js";
+import { $, $$, esc, busy, money, fmtDate, manilaToday, renderTable, openModal, confirmBox, postBadge, downloadCSV, toast } from "../ui.js";
 import { fundName, DOC_TYPES } from "../core/catalog.js";
 import { postingSummary, POSTING_STATE } from "../core/logic.js";
 import { registryCandidates } from "../core/assets.js";
@@ -52,7 +52,7 @@ function rowLines(r, registered) {
   });
 }
 
-export function queue(main) {
+export function queue(main, params = []) {
   const rows = queueRows();
   const registered = registeredAssets();
   // rows whose PAR / ICS items are already in the registry (same Property / Item No.)
@@ -64,8 +64,8 @@ export function queue(main) {
     id: "posting", rows, pageSize: 50, defaultSort: 1,
     searchText: r => `${r.title} ${r.office} ${r.recipient || ""} ${r.items.map(i => i.number).join(" ")}`,
     filters: [{ key: "reg", label: "Registry", options: [["all", "Items already in the registry"], ["some", "Some items already in the registry"], ["none", "Not in the registry"]], test: (r, v) => inReg.get(r.key) === v },
-      { key: "k", label: "Type", options: [["air", "AIRs and their documents"], ...(rows.some(r => !r.airId && r.items[0].kind === "doc") ? [["register", "PAR / ICS without an AIR (from PMS)"]] : []), ["movement", "Disposal / donation"], ["repair", "Repairs"], ["rsmi", "RSMI (supplies issued)"], ["ccar", "CAR"]],
-      test: (r, v) => v === "air" ? !!r.airId : ["movement", "repair", "rsmi", "ccar"].includes(v) ? r.items[0].kind === v : !r.airId && r.items[0].kind === "doc" }],
+      { key: "k", label: "Type", options: [["air", "AIRs and their documents"], ...(rows.some(r => !r.airId && r.items[0].kind === "doc") ? [["register", "PAR / ICS without an AIR (from PMS)"]] : []), ["movement", "Disposal / donation"], ["repair", "Repairs"], ["rsmi", "RSMI (supplies issued)"]],
+      test: (r, v) => v === "air" ? !!r.airId : ["movement", "repair", "rsmi"].includes(v) ? r.items[0].kind === v : !r.airId && r.items[0].kind === "doc" }],
     columns: [
       { label: "", render: r => `<input type="checkbox" data-nodirty data-sel="${esc(r.key)}" ${sel.has(r.key) ? "checked" : ""}>` },
       { label: "Date", render: r => fmtDate(r.date), sort: r => r.date || "" },
@@ -95,6 +95,13 @@ export function queue(main) {
   };
   $("#bulk", main).onclick = () => postRows([...sel].map(find).filter(Boolean));
   $("#rec", main).onclick = () => alreadyRecorded([...sel].map(find).filter(Boolean), registered);
+  // from "Go to posting" on an AIR / PAR / ICS / RIS page (#/posting/air:ID or doc:ID): its Post dialog opens at once
+  const want = params[0];
+  if (want && location.hash.startsWith("#/posting/")) {
+    history.replaceState(null, "", "#/posting");
+    const r = find(want) || rows.find(x => x.items.some(i => `${i.kind}:${i.id}` === want));
+    if (r) postRows([r]); else toast("Nothing left to post for it: it is already posted.");
+  }
 }
 queue.deps = ["r:airs", "r:docs", "r:movements", "r:repairs", "r:rsmis", "r:ccars", "fund"];
 
@@ -171,8 +178,8 @@ export function status(main) {
     empty: "No approved AIRs in this fund yet.",
     onRow: r => airModal(r.a)
   });
-  $("#csv", main).onclick = () => downloadCSV(`Posting-Status-${S.fund}`, ["AIR No.", "AIR Date", "Office", "Supplier", "Amount", "Document", "Doc Date", "Doc Amount", "Posted", "JEV/Ref", "Posting Date", "Posted By"],
-    t.rows().flatMap(({ a }) => itemsOf(a).map(i => [a.airNo, a.date, a.office, a.supplier, a.total, itemLabel(i), i.date, i.amount, i.posting.posted ? "Yes" : "No", i.posting.ref || "", i.posting.date || "", i.posting.by?.name || ""])));
+  $("#csv", main).onclick = () => downloadCSV(`Posting-Status-${S.fund}`, ["AIR No.", "AIR Date", "Office", "Supplier", "Amount", "Document", "Doc Date", "Doc Amount", "Posted", "JEV/Ref", "Posting Date", "Posted By", "Remarks"],
+    t.rows().flatMap(({ a }) => itemsOf(a).map(i => [a.airNo, a.date, a.office, a.supplier, a.total, itemLabel(i), i.date, i.amount, i.posting.posted ? "Yes" : "No", i.posting.ref || "", i.posting.date || "", i.posting.by?.name || "", i.posting.remarks || ""])));
 }
 status.deps = ["r:airs", "r:docs", "fund"];
 
@@ -184,7 +191,7 @@ function airModal(a) {
   const items = itemsOf(a);
   const m = openModal(`<h2>AIR ${esc(a.airNo)} — posting</h2><p class="muted small">${esc(a.office)} · ${esc(a.supplier)} · ${money(a.total)}</p>
     ${items.map((i, n) => `<div class="post-row ${i.posting.posted ? "posted" : ""}"><div><b>${esc(itemLabel(i))}</b> · ${money(i.amount)}<div class="xs muted">${esc(regOf(i))}</div>
-      ${i.posting.posted ? `<div class="xs">Posted ${fmtDate(i.posting.date)} · ${esc(i.posting.ref)} · ${esc(i.posting.by?.name)}</div>` : ""}</div>
+      ${i.posting.posted ? `<div class="xs">Posted ${fmtDate(i.posting.date)} · ${esc(i.posting.ref)} · ${esc(i.posting.by?.name)}</div>${i.posting.remarks ? `<div class="xs muted">Remarks: ${esc(i.posting.remarks)}</div>` : ""}` : ""}</div>
       <div>${can("post") ? (i.posting.posted ? `<button class="btn sm danger" data-un="${n}">Unpost</button>` : `<button class="btn sm primary" data-po="${n}">Post</button>`) : ""}</div></div>`).join("") || `<p class="muted">Nothing to post yet.</p>`}
     <div class="modal-actions"><a class="btn" href="#/airs/${a.id}">Open AIR</a>${can("post") && items.some(i => !i.posting.posted) ? `<button class="btn primary" id="pall">Post AIR and all its documents</button>` : ""}<button class="btn" data-x>Close</button></div>`);
   $("[data-x]", m).onclick = () => m.close();

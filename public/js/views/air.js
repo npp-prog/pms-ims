@@ -232,7 +232,7 @@ export function detail(main, [id]) {
         ${docs.length ? `<div class="card"><div class="card-head"><h3>Documents issued from this AIR</h3></div>
           <div class="table-wrap"><table><thead><tr><th>Document</th><th>Date</th><th>Received by</th><th class="right">Amount</th><th>Accounting</th></tr></thead>
           <tbody>${docs.map(d => `<tr class="click" onclick="location.hash='#/issuances/${d.id}'"><td><b>${esc(d.docType.toUpperCase())} ${esc(d.number)}</b></td><td>${fmtDate(d.date)}</td><td>${esc(d.recipient?.name)}</td><td class="right">${money(d.total)}</td>
-            <td>${docStatusBadge(d)}${d.posting?.posted ? `<div class="xs muted">${esc(d.posting.ref)} · ${fmtDate(d.posting.date)}</div>` : ""}</td></tr>`).join("")}</tbody></table></div></div>` : ""}
+            <td>${docStatusBadge(d)}${d.posting?.posted ? `<div class="xs muted">${esc(d.posting.ref)} · ${fmtDate(d.posting.date)}</div>${d.posting.remarks ? `<div class="xs muted">${esc(d.posting.remarks)}</div>` : ""}` : ""}</td></tr>`).join("")}</tbody></table></div></div>` : ""}
       </div>
       <div>
         <div class="card"><h3>Details</h3><dl class="kv">
@@ -242,7 +242,7 @@ export function detail(main, [id]) {
           ${a.purpose ? `<dt>Purpose</dt><dd>${esc(a.purpose)}</dd>` : ""}
           ${a.inspection ? `<dt>Inspected</dt><dd>${fmtDate(a.inspection.dateInspected)} · ${esc(a.inspection.inspectorName || "")}</dd>
           <dt>Received</dt><dd>${fmtDate(a.acceptance?.dateReceived)} · ${a.acceptance?.status === "partial" ? `Partial — ${esc(a.acceptance.partialNote)}` : "Complete"}</dd>` : ""}
-          ${(a.lines || []).some(l => l.category === "cons") && issuedStage ? `<dt>Supply receipt</dt><dd>${a.posting?.posted ? `Posted · ${esc(a.posting.ref)} · ${fmtDate(a.posting.date)}` : "Not yet posted by Accounting"}</dd>` : ""}
+          ${(a.lines || []).some(l => l.category === "cons") && issuedStage ? `<dt>Supply receipt</dt><dd>${a.posting?.posted ? `Posted · ${esc(a.posting.ref)} · ${fmtDate(a.posting.date)}${a.posting.remarks ? ` · ${esc(a.posting.remarks)}` : ""}` : "Not yet posted by Accounting"}</dd>` : ""}
         </dl>
         <div id="dms-status"></div>
         <div class="btn-row" style="margin-top:1rem" id="acts">
@@ -255,7 +255,7 @@ export function detail(main, [id]) {
           ${can("issue") && a.status === "approved" ? `<a class="btn sm primary" href="#/issue/${a.id}">Issue PAR / ICS / RIS</a>` : ""}
           ${can("issue") && ["approved", "issued"].includes(a.status) && !a.posting?.posted && !docs.some(d => d.status !== "cancelled" && d.posting?.posted) ? `<button class="btn sm" id="fundair">Change fund</button>` : ""}
           ${can("issue") && a.status === "approved" && !a.posting?.posted && !docs.some(d => d.status !== "cancelled") ? `<button class="btn sm" id="fixair">Correct AIR</button><button class="btn sm danger" id="cxair">Cancel AIR</button>` : ""}
-          ${can("post") && issuedStage ? `<a class="btn sm" href="#/posting">Go to posting</a>` : ""}
+          ${can("post") && issuedStage ? `<a class="btn sm" href="#/posting/air:${esc(a.id)}">Go to posting</a>` : ""}
         </div></div>
         ${toSubmit ? `<div class="notice ${missing.length ? "warn" : "ok"} drcheck" id="drcheck"><b>${missing.length ? "Before submitting to the GSO" : "Ready to submit"}</b>
           <ul class="checks"><li class="${missing.includes("photo") ? "" : "ok"}">Photo of the delivery</li><li class="${missing.includes("invoice") ? "" : "ok"}">Invoice or delivery receipt</li></ul>
@@ -319,7 +319,7 @@ export function detail(main, [id]) {
     busy(e.target, async () => { await deleteAir(a.id); location.hash = "#/airs"; }, "Draft deleted.").catch(() => {});
   });
   $("#sub", main) && ($("#sub", main).onclick = e => busy(e.target, () => saveAir(a.id, a, true), "Delivery Report submitted to the GSO for inspection.").catch(() => {}));
-  actionBar(main, "#acts", { next: ["#sub:not([disabled])", "#approve", "a[href^='#/issue/']", "a[href='#/posting']", "#editdr"], rare: ["#renum", "#fundair", "#fixair", "#cxair", "#deld"] });
+  actionBar(main, "#acts", { next: ["#sub:not([disabled])", "#approve", "a[href^='#/issue/']", "a[href^='#/posting']", "#editdr"], rare: ["#renum", "#fundair", "#fixair", "#cxair", "#deld"] });
 }
 detail.deps = ["r:airs", "r:docs", "r:attachments"];
 

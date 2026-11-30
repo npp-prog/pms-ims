@@ -222,7 +222,7 @@ export function detail(main, [id]) {
         ${d.status === "cancelled" ? `<p class="muted">Cancelled documents are not posted.</p>` : d.posting?.posted
           ? `<dl class="kv"><dt>Status</dt><dd><span class="badge b-ok">Posted in the registry</span></dd><dt>Registry</dt><dd>${esc(t.registry)}</dd><dt>JEV / Ref.</dt><dd>${esc(d.posting.ref)}</dd><dt>Posting date</dt><dd>${fmtDate(d.posting.date)}</dd><dt>Posted by</dt><dd>${esc(d.posting.by?.name)}</dd>${d.posting.remarks ? `<dt>Remarks</dt><dd>${esc(d.posting.remarks)}</dd>` : ""}</dl>`
           : `<p class="muted">Not yet posted by Accounting to the ${esc(t.registry)}.</p>`}
-        ${can("post") && d.status !== "cancelled" ? `<a class="btn sm" href="#/posting">Open posting</a>` : ""}</div>
+        ${can("post") && d.status !== "cancelled" ? `${d.posting?.posted ? "" : `<a class="btn sm primary" href="#/posting/doc:${esc(d.id)}">Go to posting</a>`}` : ""}</div>
       <div id="dms-status"></div>
       <div class="btn-row" id="acts"><button class="btn primary" id="print">Print ${esc(t.short)}</button>${["par", "ics"].includes(d.docType) && d.status !== "cancelled" ? `<button class="btn" id="tags">Print ID tags</button>` : ""}${d.status !== "cancelled" ? `<button class="btn" id="dms">Send to DMS</button>` : ""}
         ${canRenumber(d) ? `<button class="btn" id="renum">Change number</button>` : ""}

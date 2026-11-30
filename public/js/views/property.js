@@ -333,7 +333,7 @@ export function movement(main, [id]) {
       ${x.transferType ? `<dt>Transfer type</dt><dd>${esc((TRANSFER_TYPES.find(([k]) => k === x.transferType) || [, x.transferType])[1])}${x.typeOther ? ` — ${esc(x.typeOther)}` : ""}</dd>` : ""}
       ${x.mode ? `<dt>Mode</dt><dd>${esc(x.mode)}${x.ref ? ` · ${esc(x.ref)}` : ""}</dd>` : ""}
       ${x.reason ? `<dt>Reason</dt><dd>${esc(x.reason)}</dd>` : ""}
-      ${x.needsPosting ? `<dt>Accounting</dt><dd>${x.posting?.posted ? `Posted · ${esc(x.posting.ref)} · ${fmtDate(x.posting.date)}` : "Not yet posted"}</dd>` : ""}</dl></div>
+      ${x.needsPosting ? `<dt>Accounting</dt><dd>${x.posting?.posted ? `Posted · ${esc(x.posting.ref)} · ${fmtDate(x.posting.date)}${x.posting.remarks ? ` · ${esc(x.posting.remarks)}` : ""}` : "Not yet posted"}</dd>` : ""}</dl></div>
     <div id="att"></div>
     <div class="card"><div class="table-wrap"><table><thead><tr><th>Property / Item No.</th><th>Description</th><th class="right">Qty</th><th class="right">Cost</th>${x.docType === "dsp" ? `<th class="right">Carrying</th>` : ""}<th>Condition</th></tr></thead>
       <tbody>${x.lines.map(l => `<tr class="click" onclick="location.hash='#/assets/${esc(l.assetId)}'"><td>${esc(l.propertyNo || "—")}</td><td>${esc(l.description)}</td><td class="right">${qty(l.qty)}</td><td class="right">${num(l.amount)}</td>${x.docType === "dsp" ? `<td class="right">${num(l.carrying)}</td>` : ""}<td>${esc(l.condition)}</td></tr>`).join("")}</tbody></table></div></div>`;

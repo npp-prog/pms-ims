@@ -207,7 +207,7 @@ export function detail(main, [id]) {
         ${r.ccarNo ? (car => `<dt>CAR included</dt><dd>${car ? `<a href="#/car/${esc(r.ccarId)}">CAR ${esc(car.number)}</a>` : `CAR ${esc(r.ccarNo)}`}</dd>`)((S.d.ccars || []).find(c => c.id === r.ccarId)) : ""}
         ${r.jobOrderNo ? `<dt>Job order</dt><dd>${esc(r.jobOrderNo)} · ${fmtDate(r.jobOrderDate)}</dd><dt>Supplier</dt><dd>${esc(r.supplier || "—")}</dd>
         <dt>Invoice / PO</dt><dd>${esc(r.invoiceNo || "—")}${r.invoiceDate ? ` · ${fmtDate(r.invoiceDate)}` : ""}</dd>${r.nature ? `<dt>Nature</dt><dd>${esc(r.nature)}</dd>` : ""}` : ""}
-        ${r.posting?.posted ? `<dt>Posted</dt><dd>${esc(r.posting.ref)} · ${fmtDate(r.posting.date)}</dd>` : ""}
+        ${r.posting?.posted ? `<dt>Posted</dt><dd>${esc(r.posting.ref)} · ${fmtDate(r.posting.date)}${r.posting.remarks ? ` · ${esc(r.posting.remarks)}` : ""}</dd>` : ""}
         <dt>Requested</dt><dd>${[r.createdAt ? fmtDateTime(r.createdAt) : "", esc(r.encodedBy?.name || r.endUser || "")].filter(Boolean).join(" · ") || "Not recorded"}</dd>
         ${st === "verified" ? `<dt>Verified</dt><dd>${esc(r.verifiedBy?.name)} · ${fmtDateTime(r.reviewedAt)}</dd>` : ""}
       </dl>

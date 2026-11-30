@@ -13,7 +13,7 @@ import { mountDms } from "../dms.js";
 
 const clean = () => window.dispatchEvent(new Event("app:clean"));
 const ccarById = id => (S.d.ccars || []).find(c => c.id === id);
-const badge = c => c.status === "cancelled" ? B("Cancelled", "b-dark") : c.posting?.posted ? B("Posted", "b-ok") : B("For Posting", "b-warn");
+const badge = c => c.status === "cancelled" ? B("Cancelled", "b-dark") : c.posting?.posted ? B("Posted", "b-ok") : B("Accepted", "b-ok");
 
 /* ---------------- list ---------------- */
 export function list(main) {
@@ -24,7 +24,7 @@ export function list(main) {
   const t = renderTable($("#t", main), {
     id: "ccar", rows, pageSize: 50, defaultSort: 0, defaultDir: -1,
     searchText: c => `${c.number} ${c.supplier} ${c.office} ${c.purpose} ${(c.lines || []).map(l => l.description).join(" ")}`,
-    filters: [{ key: "s", label: "Status", options: [["open", "For Posting"], ["posted", "Posted"], ["cancelled", "Cancelled"]],
+    filters: [{ key: "s", label: "Status", options: [["open", "Accepted"], ["posted", "Posted (before)"], ["cancelled", "Cancelled"]],
       test: (c, v) => v === "cancelled" ? c.status === "cancelled" : c.status !== "cancelled" && !!c.posting?.posted === (v === "posted") }],
     columns: [
       { label: "Date", render: c => fmtDate(c.date), sort: c => c.date || "" },
@@ -41,7 +41,7 @@ export function list(main) {
   });
   $("#csv", main).onclick = () => downloadCSV(`CAR-${S.fund}`, ["Fund", "CAR No.", "Date", "Supplier", "Office", "Component", "Description", "Unit", "Qty", "Unit Cost", "Amount", "Status", "JEV / Ref"],
     t.rows().flatMap(c => (c.lines || []).map(l => [c.fund, c.number, c.date, c.supplier, c.office, CCAR_COMPONENTS[l.component], l.description, l.unit, l.qty, l.unitCost, l.amount,
-      c.status === "cancelled" ? "Cancelled" : c.posting?.posted ? "Posted" : "For Posting", c.posting?.ref || ""])));
+      c.status === "cancelled" ? "Cancelled" : c.posting?.posted ? "Posted" : "Accepted", c.posting?.ref || ""])));
 }
 list.deps = ["r:ccars", "fund"];
 
@@ -164,14 +164,13 @@ export function detail(main, [id]) {
           <dt>Invoice No./Date</dt><dd>${esc(c.invNo || "—")}${c.invDate ? " · " + fmtDate(c.invDate) : ""}</dd>
           ${c.purpose ? `<dt>Purpose of procurement</dt><dd>${esc(c.purpose)}</dd>` : ""}
           ${c.fromAirId ? `<dt>From</dt><dd>${air ? `<a href="#/airs/${esc(c.fromAirId)}">${c.fromAirNo ? `Delivery Report with AIR ${esc(c.fromAirNo)}` : "the Delivery Report"}</a>` : "a Delivery Report"}${c.endUserName ? ` · ${esc(c.endUserName)}` : ""}</dd>` : ""}
-          <dt>Accounting</dt><dd>${c.posting?.posted ? `Posted ${fmtDate(c.posting.date)} · ${esc(c.posting.ref)}` : c.status === "cancelled" ? "—" : "Not yet posted"}</dd>
+          ${c.posting?.posted ? `<dt>Accounting</dt><dd>Posted ${fmtDate(c.posting.date)} · ${esc(c.posting.ref)}${c.posting.remarks ? ` · ${esc(c.posting.remarks)}` : ""}</dd>` : ""}
           <dt>Prepared by</dt><dd>${esc(c.encodedBy?.name || "")}</dd></dl>
         <div id="dms-status"></div>
         <div class="btn-row" style="margin-top:1rem" id="acts">
           <button class="btn sm" id="print">Print CAR</button>${c.status !== "cancelled" ? `<button class="btn sm primary" id="dms">Send to DMS</button>` : ""}
           ${canRenumber(c) && c.status === "accepted" ? `<button class="btn sm" id="renum">Change CAR No.</button>` : ""}
           ${can("issue") && open ? `<a class="btn sm" href="#/car/${c.id}/edit">Edit</a>${!c.fromAirId || air?.status === "ccar" ? `<button class="btn sm danger" id="cx">Cancel CAR</button>` : ""}` : ""}
-          ${can("post") && open ? `<a class="btn sm primary" href="#/posting">Post in For Posting</a>` : ""}
           ${can("post") && c.status === "accepted" && c.posting?.posted ? `<button class="btn sm danger" id="un">Unpost</button>` : ""}
         </div></div>
         <div id="att"></div>
@@ -204,6 +203,6 @@ export function detail(main, [id]) {
     if (await confirmBox({ title: `Unpost CAR ${c.number}?`, body: "Use this only to correct a posting made in error.", confirmText: "Unpost", danger: true }))
       busy(e.target, () => setPosting("ccar", c.id, null), "Posting removed.").catch(() => {});
   });
-  actionBar(main, "#acts", { next: ["a[href='#/posting']"], rare: ["#renum", "#cx", "#un"] });
+  actionBar(main, "#acts", { next: [], rare: ["#renum", "#cx", "#un"] });
 }
 detail.deps = ["r:ccars", "r:airs", "r:attachments", "r:repairs"];

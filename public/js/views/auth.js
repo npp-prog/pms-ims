@@ -11,11 +11,11 @@ import { settings } from "../state.js";
 const G = `<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>`;
 
 const CHK = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>`;
-// The sign-in page, as in the DMS (its new landing page): a top menu (Apps of the LGU, Official Website, Social Media,
-// How to use PIMS, Privacy) and a Sign in button; a big heading with Sign in / See how it works and a property-tag card;
-// beside it a sample item scanned and passed on stage by stage; below, "From delivery to the registry" (four steps, one
-// highlighted every 5 s or clicked, each with a small moving card); the NPC registration seal in the footer. The sign-in
-// card opens as a dialog (a sheet from the bottom on phones). Sample data only, nothing read; still with reduced motion.
+// The sign-in page, as in the DMS (its new landing page), on one page: a top menu (Apps of the LGU, Official Website,
+// Social Media, How to use PIMS, Privacy) and a Sign in button; a big heading with Sign in and a property-tag card; beside it
+// a sample item's QR tag being scanned, then a check in a circle (the user's decision: no route, no steps, no second
+// section); the NPC registration seal in the footer. The sign-in card opens as a dialog (a sheet from the bottom on phones).
+// Sample data only, nothing read; still with reduced motion.
 const reduced = () => matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 const TICK = (w = 3) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`;
 const CHEV = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>`;
@@ -48,95 +48,38 @@ const topMenu = () => `<nav class="lm" aria-label="LGU systems and pages">
       <div class="lm-panel lm-phone" id="lm-phone" hidden>${appsHtml()}<section class="lm-phone-end">${ext(OFFICIAL_WEBSITE, "Official Website", "")}${ext(SOCIAL_MEDIA, "Social Media", "")}<a href="#/guide">How to use PIMS</a><a href="#/privacy">Privacy</a></section></div></div>
   </nav>`;
 
-// The hero's moving card: one item, its QR tag scanned at each stage and passed on to the next (sample data).
-const STAGES = [
-  ["Requesting office", "Delivery Report submitted", "8:02 AM"],
-  ["General Services Office", "Inspected and accepted · AIR", "9:15 AM"],
-  ["Accountable officer", "Received on PAR · tag attached", "10:40 AM"],
-  ["Accounting Office", "Posted to the PPE Registry", "1:05 PM"],
-  ["Property register", "In use · on the register", "2:14 PM"]
+// The hero's moving card: a sample item's QR tag being scanned, then a check in a circle; then the next item (sample data).
+const SCAN_ITEMS = [
+  ["2026-05-02-01-0011", "Desktop computer", "Core i7, 16 GB · ₱58,000.00", "PPE"],
+  ["SPLV-2026-05-0001", "Office chair, ergonomic", "4 pcs · ₱26,000.00", "Semi-expendable"],
+  ["2026-05-05-01-0014", "Motorcycle", "125 cc · ₱98,000.00", "PPE"]
 ];
-const scanCard = at => `<div class="lp-k">Scanned item</div>
-  <div class="lp-scan-top">
-    <div class="lp-tagbox${at < STAGES.length ? " scanning" : ""}"><img src="assets/pims-qr.svg" alt="" width="64" height="64"><i class="lp-beam" aria-hidden="true"></i></div>
-    <div class="lp-scan-item"><div class="lp-no">2026-05-02-01-0011</div><b>Desktop computer</b><small>Core i7, 16 GB · ₱58,000.00</small></div>
-    <span class="lp-chip">PPE</span></div>
-  <ol class="lp-steps">${STAGES.map(([name, done, time], i) => `<li class="lp-step${i < at ? " done" : i === at ? " now" : ""}"><span class="lp-dot">${TICK()}</span>
-    <div><div class="lp-s-name">${esc(name)}</div><div class="lp-s-sub">${i < at ? esc(done) : i === at ? "Scanning… passed on next" : ""}</div></div><span class="lp-s-time">${i < at ? time : ""}</span></li>`).join("")}</ol>`;
+const OK_I = `<svg viewBox="0 0 52 52" aria-hidden="true"><circle class="c" cx="26" cy="26" r="23"/><path class="k" d="M15 27l7.5 7.5L37.5 19"/></svg>`;
+const scanCard = (n, done) => { const [no, desc, more, type] = SCAN_ITEMS[n]; return `
+  <div class="lp-scan-stage${done ? " done" : ""}">
+    <div class="lp-tagbox"><img src="assets/pims-qr.svg" alt="" width="150" height="150"><i class="lp-beam" aria-hidden="true"></i><span class="lp-corner a"></span><span class="lp-corner b"></span><span class="lp-corner c"></span><span class="lp-corner d"></span></div>
+    <div class="lp-ok">${OK_I}</div>
+  </div>
+  <div class="lp-scan-k">${done ? "Scanned" : "Scanning the tag…"}</div>
+  <div class="lp-scan-item${done ? " in" : ""}"><div class="lp-no">${esc(no)}</div><b>${esc(desc)}</b><small>${esc(more)}</small><span class="lp-chip">${esc(type)}</span></div>`; };
 
-// "From delivery to the registry": four steps, each with a small card.
-const HOW = [
-  ["Report the delivery", "The End-User encodes the Delivery Report with a photo of the delivery and its invoice, and submits it to the GSO."],
-  ["Inspect and accept", "The GSO inspects it, accepts it on the AIR and classes each item: PPE, semi-expendable or supplies."],
-  ["Issue it, tag it", "Issued on PAR, ICS or RIS to the accountable officer, with a property number and a QR tag anyone can scan."],
-  ["Post it, keep the registers", "Accounting posts it: the item enters the registers, the ledger and property cards, and depreciation."]
-];
-const howCard = n => [
-  () => `<div class="lp-ph"><b>Before submitting</b><span>Delivery Report</span></div><div class="lp-ck">${[["Photo of the delivery", "PHOTO"], ["Sales invoice", "INV"], ["Delivery receipt", "DR"], ["Purchase Order", "PO"]]
-    .map(([name, tag], i) => `<div data-ck="${i}"><i>${TICK(3.5)}</i>${name} <span class="lp-tag">${tag}</span><em></em></div>`).join("")}</div>`,
-  () => `<div class="lp-ph"><b>Inspection</b><span>Delivery Report · Requesting office</span></div>
-    <div class="lp-ys"><div class="lp-ys-k">Step 2 of 4 · General Services Office</div>
-      <div class="lp-ys-row"><b>Inspect &amp; accept</b><span class="lp-c no" data-later="ok">Not yet inspected</span></div>
-      <div class="lp-ys-btns"><span class="lp-mini p off" data-later="on">Inspect &amp; approve</span><span class="lp-mini">Return to End-User</span></div></div>
-    <div class="lp-train" aria-hidden="true"><span class="d"></span><i class="d"></i><span class="n"></span><i></i><span></span><i></i><span></span></div>
-    <div class="lp-train-names"><span>End-User</span><span>GSO</span><span>Officer</span><span>Accounting</span></div>`,
-  () => `<div class="lp-ph"><b>Property Acknowledgment Receipt</b><span>PAR 2026-11-0001</span></div>
-    <div class="lp-pdf" aria-hidden="true"><div class="ln h"></div><div class="ln" style="width:92%"></div><div class="ln" style="width:86%"></div><div class="ln" style="width:90%"></div><div class="ln" style="width:60%"></div>
-      <div class="ln" style="width:88%;margin-top:22px"></div><div class="ln" style="width:70%"></div>
-      <div class="lp-ptag"><img src="assets/pims-qr.svg" alt=""><span><b>PROPERTY TAG</b>2026-05-02-01-0011<br>Desktop computer</span></div>
-      <div class="lp-sig"><svg viewBox="0 0 200 34"><path d="M6 24c14-18 20-18 22-6s8 10 14-4 10-8 12 2 10 6 18-6c6-8 10 0 14 4s14-4 22-2 14 8 24 0 20-6 26-2 10 4 18 0"/></svg>Received by<br><b>Accountable officer</b> · 10:40 AM</div></div>`,
-  () => `<div class="lp-ph"><b>PPE Registry</b><span>General Fund</span></div>
-    <table class="lp-wc"><thead><tr><th>Property No.</th><th>Item</th><th>Status</th></tr></thead><tbody>
-      <tr><td class="no">…01-0011</td><td>Desktop computer</td><td><span class="lp-c no" data-later="post">To post</span></td></tr>
-      <tr><td class="no">…01-0010</td><td>Laptop computer</td><td><span class="lp-c ok">Posted</span></td></tr>
-      <tr><td class="no">…05-0014</td><td>Motorcycle</td><td><span class="lp-c ok">Posted</span></td></tr>
-      <tr><td class="no">…03-0007</td><td>Office table</td><td><span class="lp-c ok">Posted</span></td></tr></tbody></table>
-    <div class="lp-legend"><span>Depreciation and ledger cards follow the posting.</span></div>`
-][n]();
-
-/** The two moving parts; they stop when the page is left, hold while the sign-in card is open, the tab is hidden, or paused. */
+/** The scanned item: it stops when the page is left, and holds while the sign-in card is open, the tab is hidden, or paused. */
 function startLanding(root) {
   const page = $(".lp", root); if (!page) return;
   const alive = () => document.body.contains(page);
   const live = () => !document.hidden && !page.classList.contains("frozen");
   const still = reduced();
-  // the scanned item
-  const card = $("#lp-scan", root); let at = still ? STAGES.length : 0, scanPaused = still, held = false;
-  const drawScan = () => { $(".lp-scan-body", card).innerHTML = scanCard(at); card.classList.toggle("still", scanPaused || !live()); };
-  const scanTick = () => {
+  const card = $("#lp-scan", root); let n = 0, done = still, paused = still, held = false;
+  const draw = () => { $(".lp-scan-body", card).innerHTML = scanCard(n, done); card.classList.toggle("still", paused || !live()); };
+  const tick = () => {
     if (!alive()) return;
-    if (!scanPaused && !held && live()) { at = at >= STAGES.length ? 0 : at + 1; drawScan(); }
-    setTimeout(scanTick, at >= STAGES.length ? 4800 : 1800);
+    if (!paused && !held && live()) { if (done) { n = (n + 1) % SCAN_ITEMS.length; done = false; } else done = true; draw(); }
+    setTimeout(tick, done ? 3000 : 2200);
   };
-  drawScan(); if (!still) setTimeout(scanTick, 1800);
+  draw(); if (!still) setTimeout(tick, 2200);
   card.onmouseenter = card.onfocusin = () => { held = true; }; card.onmouseleave = card.onfocusout = () => { held = false; };
   const sp = $("#lp-scan-pause", root);
-  if (sp) sp.onclick = () => { scanPaused = !scanPaused; sp.innerHTML = scanPaused ? PLAY_I : PAUSE_I; sp.setAttribute("aria-pressed", String(scanPaused)); sp.setAttribute("aria-label", `${scanPaused ? "Play" : "Pause"} the sample item`); drawScan(); };
-  // From delivery to the registry
-  let cur = 0, auto = !still, howHeld = false, timers = [];
-  const steps = $$(".lp-tl li", root), fill = $(".lp-fill", root);
-  const later = (ms, f) => timers.push(setTimeout(() => { if (alive()) f(); }, still ? 0 : ms));
-  const drawHow = () => {
-    timers.forEach(clearTimeout); timers = [];
-    steps.forEach((li, i) => { li.className = i === cur ? "on" : i < cur ? "past" : ""; $("button", li).setAttribute("aria-pressed", String(i === cur)); const pr = $(".lp-prog", li); if (pr) pr.remove(); });
-    if (auto && !howHeld) steps[cur].insertAdjacentHTML("beforeend", `<span class="lp-prog" aria-hidden="true"><i></i></span>`);
-    fill.style.height = `${steps[cur].offsetTop + 10}px`;
-    const fresh = document.createElement("div"); fresh.className = "lp-pv"; fresh.innerHTML = howCard(cur);
-    $(".lp-panel", root).replaceChildren(fresh); $(".lp-panel", root).setAttribute("aria-label", `${HOW[cur][0]}: what it looks like in PIMS (sample data)`);
-    if (cur === 0) [0, 1, 2, 3].forEach(i => later(500 + i * 650, () => { const r = $(`[data-ck="${i}"]`, root); if (r) { r.classList.add("y"); $("em", r).textContent = "attached"; } }));
-    if (cur === 1) later(2000, () => { const c = $('[data-later="ok"]', root); if (c) { c.className = "lp-c ok"; c.textContent = "✓ Accepted · AIR 2026-11-0123"; } $('[data-later="on"]', root)?.classList.remove("off"); });
-    if (cur === 3) later(2200, () => { const c = $('[data-later="post"]', root); if (c) { c.className = "lp-c ok"; c.textContent = "Posted"; } });
-  };
-  let howTimer = 0;
-  const schedule = () => { clearTimeout(howTimer); if (auto && !howHeld) howTimer = setTimeout(() => { if (!alive()) return; if (live()) cur = (cur + 1) % HOW.length; drawHow(); schedule(); }, 5000); };
-  steps.forEach((li, i) => { $("button", li).onclick = () => { cur = i; auto = false; syncPause(); drawHow(); schedule(); }; });
-  const grid = $(".lp-how-grid", root);
-  grid.onmouseenter = grid.onfocusin = () => { howHeld = true; clearTimeout(howTimer); drawHow(); };
-  grid.onmouseleave = grid.onfocusout = () => { howHeld = false; drawHow(); schedule(); };
-  const hp = $("#lp-how-pause", root);
-  const syncPause = () => { if (hp) { hp.firstChild.textContent = auto ? "Pause" : "Play"; hp.setAttribute("aria-pressed", String(!auto)); } };
-  if (hp) hp.onclick = () => { auto = !auto; syncPause(); drawHow(); schedule(); };
-  drawHow(); schedule();
+  if (sp) sp.onclick = () => { paused = !paused; sp.innerHTML = paused ? PLAY_I : PAUSE_I; sp.setAttribute("aria-pressed", String(paused)); sp.setAttribute("aria-label", `${paused ? "Play" : "Pause"} the sample scan`); draw(); };
 }
 
 /** The sign-in card as a dialog: focus kept inside, Esc / × / a click outside closes it, the focus goes back. */
@@ -216,21 +159,15 @@ export function renderLogin(root, mode = "signin") {
         <section class="lp-hero"><div class="lp-wrap lp-hero-grid">
           <div>
             <h1 class="lp-h1"><span>Property,</span> <span class="t">received and accounted for.</span></h1>
-            <div class="lp-cta"><button type="button" class="lp-btn primary lg" data-signin>Sign in</button><button type="button" class="lp-btn ghost lg" id="lp-how-go">See how it works</button></div>
+            <div class="lp-cta"><button type="button" class="lp-btn primary lg" data-signin>Sign in</button></div>
             <div class="lp-verify"><img class="lp-qr" src="assets/pims-qr.svg" alt="" width="44" height="44" aria-hidden="true">
               <span class="lp-verify-txt"><b>Found a PIMS property tag?</b><small>Scan its QR code with your phone's camera: it shows the item and who is accountable for it.</small></span></div>
           </div>
-          <div class="lp-route lp-scan" id="lp-scan" role="figure" aria-label="A sample item scanned and passed on, stage by stage (sample data)">
+          <div class="lp-route lp-scan" id="lp-scan" role="figure" aria-label="A sample property tag being scanned (sample data)">
             <div class="lp-scan-body"></div>
-            <div class="lp-route-foot"><span class="lp-grow">History: every scan and hand-over on record</span>${reduced() ? "" : `<button type="button" class="lp-pause" id="lp-scan-pause" aria-pressed="false" aria-label="Pause the sample item">${PAUSE_I}</button>`}</div>
+            <div class="lp-route-foot"><span class="lp-grow">Scan any PIMS tag to see the item and who is accountable for it</span>${reduced() ? "" : `<button type="button" class="lp-pause" id="lp-scan-pause" aria-pressed="false" aria-label="Pause the sample scan">${PAUSE_I}</button>`}</div>
           </div>
         </div></section>
-        <section class="lp-how" id="lp-how"><div class="lp-wrap">
-          <div class="lp-how-head"><h2 class="lp-h2">From delivery<br>to the registry.</h2>${reduced() ? "" : `<button type="button" class="lp-pause wide" id="lp-how-pause" aria-pressed="false">Pause<span class="sr-only"> the steps</span></button>`}</div>
-          <div class="lp-how-grid">
-            <div class="lp-tl-wrap"><span class="lp-fill" aria-hidden="true"></span><ol class="lp-tl">${HOW.map(([t, d]) => `<li><button type="button" aria-pressed="false"><b>${t}</b><span>${d}</span></button></li>`).join("")}</ol></div>
-            <div class="lp-panel" role="figure"></div>
-          </div></div></section>
       </main>
       <footer class="lp-foot">
         <a class="lp-npc" href="assets/npc-registered-full.webp" target="_blank" rel="noopener noreferrer"><img src="assets/npc-registered.webp" alt="National Privacy Commission: DPO/DPS registered, valid until 26 March 2027" width="65" height="120" loading="lazy"><span>Registered with the National Privacy Commission (DPO/DPS)</span></a>
@@ -240,7 +177,6 @@ export function renderLogin(root, mode = "signin") {
       <div class="lp-dialog" role="dialog" aria-modal="true" aria-labelledby="auth-h" aria-hidden="true"><button type="button" class="lp-x" aria-label="Close">×</button><div class="auth-box" id="lp-card"></div></div>
     </div>`;
     $("#lp-skip", root).onclick = e => { e.preventDefault(); $("#lp-main", root).focus(); };
-    $("#lp-how-go", root).onclick = () => $("#lp-how", root).scrollIntoView({ behavior: reduced() ? "auto" : "smooth" });
     root._lpOpen = setupDialog(root); setupMenu(root); startLanding(root);
     document.title = "PIMS · Property & Inventory Management System";
   }

@@ -66,6 +66,7 @@ let screen = "", current = null, dirty = false, renderTimer = null, activeRole =
 const publicTagId = () => (location.hash.match(/^#\/assets\/([A-Za-z0-9]+)$/) || [])[1] || "";
 function signedOut() {
   const id = publicTagId();
+  if (location.hash === "#/guide") { screen = "public"; Guide.renderPublicGuide($("#app"), () => { history.replaceState(null, "", location.pathname + location.search); screen = "login"; Auth.renderLogin($("#app")); }); return; }
   if (location.hash === "#/privacy") { screen = "public"; Privacy.renderPublicPrivacy($("#app"), () => { history.replaceState(null, "", location.pathname + location.search); screen = "login"; Auth.renderLogin($("#app")); }); return; }
   if (id && !wantLogin) { screen = "public"; Auth.renderPublicTag($("#app"), id, () => { wantLogin = true; screen = "login"; Auth.renderLogin($("#app")); }); return; }
   screen = "login"; Auth.renderLogin($("#app"));
@@ -254,7 +255,7 @@ function renderShell() {
 const trail = [], scrollAt = {};
 let lastHash = location.hash, restoreTo = null;
 function goBack() { if (trail.length) location.hash = trail[trail.length - 1]; }
-window.addEventListener("hashchange", () => { if ((screen === "public" && publicTagId()) || (["public", "login"].includes(screen) && location.hash === "#/privacy")) signedOut(); });
+window.addEventListener("hashchange", () => { if ((screen === "public" && publicTagId()) || (["public", "login"].includes(screen) && ["#/privacy", "#/guide", "#/", ""].includes(location.hash))) signedOut(); });
 window.addEventListener("hashchange", () => {
   scrollAt[lastHash] = window.scrollY;
   const back = trail.length && trail[trail.length - 1] === location.hash; // our Back button or the browser's

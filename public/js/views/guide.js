@@ -32,3 +32,11 @@ export function guide(main) {
     <div class="card"><h3>Good to know</h3><dl class="kv">${TIPS.map(([t, d]) => `<dt>${esc(t)}</dt><dd>${esc(d)}</dd>`).join("")}</dl></div>`;
 }
 guide.deps = [];
+
+/** How to use PIMS for someone not signed in (from the sign-in page's menu and footer), with Sign in at the top. */
+export function renderPublicGuide(root, onSignIn) {
+  root.innerHTML = `<div class="privacy-standalone" role="main"><div class="pt-head"><img src="assets/municipal-seal.png" alt="Seal of the Municipality of Candoni"><div><b>PIMS</b><span>Property &amp; Inventory Management · Municipal Government of Candoni</span></div>
+    <button class="btn primary" id="pg-signin">Sign in</button></div><div id="pg-body"></div></div>`;
+  guide(root.querySelector("#pg-body"));
+  root.querySelector("#pg-signin").onclick = onSignIn;
+}

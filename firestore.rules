@@ -207,9 +207,10 @@ service cloud.firestore {
             || getAfter(/databases/$(database)/documents/ccars/$(request.resource.data.ccarId)).data.fromAirId == id))
         // GSO edits the whole AIR while it is with the GSO (for inspection, or approved): status, number and fund unchanged
         // (cheapest test first: the status, so other saves don't pay for it)
-        || (resource.data.status in ['submitted', 'approved'] && request.resource.data.status == resource.data.status
+        || (resource.data.status in ['submitted', 'approved', 'issued'] && request.resource.data.status == resource.data.status
+          && !resource.data.get('posting', {}).get('posted', false)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['date', 'office', 'supplier', 'poNo', 'poDate', 'invNo', 'invDate', 'purpose', 'lines', 'total', 'history', 'updatedAt'])
-          && !resource.data.get('posting', {}).get('posted', false) && issuer())
+          && issuer())
         // GSO issues or cancels documents: issued quantities and the resulting status
         || (issuer() && resource.data.status in ['approved', 'issued']
           && request.resource.data.status in ['approved', 'issued']
@@ -266,8 +267,12 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/airs/$(request.resource.data.airId)).data.endUserUid == request.resource.data.endUserUid);
 
       allow update: if
+        // the GSO edited its AIR (not posted): the unposted document's office, supplier and items follow (cheapest tests first)
+        (resource.data.status == 'issued' && resource.data.posting.posted == false
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['office', 'supplier', 'lines', 'total', 'history', 'updatedAt'])
+          && issuer())
         // GSO cancels a document Accounting has not posted
-        (issuer() && resource.data.status == 'issued' && resource.data.posting.posted == false
+        || (issuer() && resource.data.status == 'issued' && resource.data.posting.posted == false
           && request.resource.data.status == 'cancelled'
           && onlyChanged(['status', 'cancel', 'updatedAt']))
         // Accounting posts / unposts — an RIS only with its RSMI, and once its AIR is posted (or in the same batch); a PAR / ICS

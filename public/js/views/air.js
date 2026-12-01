@@ -81,13 +81,14 @@ export function form(main, [id]) {
   if (id && !a) { main.innerHTML = `<div class="notice warn">Delivery Report not found.</div>`; return; }
   // the End-User edits a draft or a returned report; the GSO edits the whole AIR while it is with the GSO
   const gso = !!a && !(a.endUserUid === S.user.uid && ["draft", "returned"].includes(a.status)) && can("inspectAir") && gsoCanEditAir(a);
-  const fixed = gso && a.status === "approved"; // approved: its items are changed, not added or removed
+  const fixed = gso && a.status !== "submitted"; // inspected: its items are changed, not added or removed
+  const issuedDocs = gso ? docsOfAir(a.id).filter(d => d.status !== "cancelled") : [];
   if (a && !gso && (a.endUserUid !== S.user.uid || !["draft", "returned"].includes(a.status))) { location.hash = `#/airs/${id}`; return; }
   const th = settings().thresholds;
   let lines = a ? a.lines.map(l => ({ ...l })) : [{ id: uid(), kind: "equipment", unit: "unit", qty: 1 }];
   const missing = gso ? [] : a ? airMissingFiles(a.id) : ["photo", "invoice"];
   main.innerHTML = `<div class="page-head"><div><h1>${gso ? (a.airNo ? `Edit AIR ${esc(a.airNo)}` : "Edit Delivery Report") : a ? "Edit Delivery Report" : "New Delivery Report"}</h1></div></div>
-    ${gso ? `<div class="notice info">You are editing ${a.airNo ? "this AIR" : "this Delivery Report"} as the GSO: every entry can be corrected${fixed ? ". It is approved, so its items keep their classes and cannot be added or removed" : ""}. Its status${a.airNo ? ", AIR No." : ""} and fund stay as they are.</div>` : ""}
+    ${gso ? `<div class="notice info">You are editing ${a.airNo ? "this AIR" : "this Delivery Report"} as the GSO: every entry can be corrected${fixed ? ". It is inspected, so its items keep their classes and cannot be added or removed" : ""}. Its status${a.airNo ? ", AIR No." : ""} and fund stay as they are.${issuedDocs.length ? `<br><b>Issued on ${esc(issuedDocs.map(d => `${d.docType.toUpperCase()} ${d.number}`).join(", "))}:</b> your changes are carried to ${issuedDocs.length === 1 ? "it" : "them"} and to the property records made from ${issuedDocs.length === 1 ? "it" : "them"} when you save. The quantity of an item already issued stays, and a new unit cost may not change its class (PPE / semi-expendable): for those, cancel and re-issue the document.` : ""}</div>` : ""}
     ${a?.status === "returned" && a.gsoRemarks ? `<div class="notice bad"><b>Returned by the GSO:</b> ${esc(a.gsoRemarks)}</div>` : ""}
     <form id="af" class="card" novalidate>
       <div class="grid g4">
@@ -155,7 +156,7 @@ export function form(main, [id]) {
       <td><input data-k="stockNo" class="w-sm" list="itemnos" autocomplete="off" value="${esc(l.stockNo || "")}" placeholder="auto"></td>
       <td><textarea data-k="specs" class="w-md" placeholder="Brand, model, serial…">${esc(l.specs || "")}</textarea></td>
       <td><input data-k="unit" class="w-xs" value="${esc(l.unit || "")}"></td>
-      <td><input data-k="qty" type="number" min="0" step="any" class="w-xs" value="${esc(l.qty ?? "")}"></td>
+      <td><input data-k="qty" type="number" min="0" step="any" class="w-xs" value="${esc(l.qty ?? "")}" ${fixed && Number(l.issuedQty) > 0 ? `disabled title="${esc(l.issuedQty)} already issued: cancel and re-issue to change it"` : ""}></td>
       <td><input data-k="unitCost" type="number" min="0" step="0.01" class="w-sm" value="${Number(l.unitCost) ? esc(l.unitCost) : ""}"></td>
       <td class="tot" data-amt>${num(lineAmount(l))}</td>
       <td data-cat>${fixed && l.category ? catBadge(l.category) : l.kind === "equipment" && !(Number(l.unitCost) > 0) ? `<span class="muted">—</span>` : catBadge(suggestCategory(l.kind, l.unitCost, th))}</td>
@@ -188,8 +189,9 @@ export function form(main, [id]) {
     if (errs.length) return show(errs);
     busy(btn, async () => {
       try {
-        const newId = gso ? (await gsoEditAir(a.id, data), a.id) : await saveAir(a?.id, data, submit);
-        clean(); toast(gso ? "Changes saved." : submit ? "Delivery Report submitted to the GSO for inspection." : "Draft saved.", "ok");
+        let carried = [];
+        const newId = gso ? (carried = await gsoEditAir(a.id, data), a.id) : await saveAir(a?.id, data, submit);
+        clean(); toast(gso ? `Changes saved${carried.length ? ` — also on ${carried.join(", ")} and their property records` : ""}.` : submit ? "Delivery Report submitted to the GSO for inspection." : "Draft saved.", "ok");
         location.hash = `#/airs/${newId}`;
       } catch (e) { show([e.message]); throw e; }
     }).catch(() => {});

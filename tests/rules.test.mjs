@@ -120,6 +120,19 @@ test("the GSO edits the whole AIR while it is with the GSO; status, number and f
   await assertFails(updateDoc(doc(acc, "airs/A_SUB"), { supplier: "X" }), "Accounting cannot");
 });
 
+test("an issued AIR edited by the GSO: its unposted documents follow; never once posted", async () => {
+  const g = ctx("gso");
+  await env.withSecurityRulesDisabled(c => updateDoc(doc(c.firestore(), "airs/A_APPR"), { status: "issued" }));
+  await assertSucceeds(updateDoc(doc(g, "airs/A_APPR"), { supplier: "Corrected", total: 2 }), "the issued AIR");
+  await assertSucceeds(updateDoc(doc(g, "issuances/D1"), { supplier: "Corrected", office: "X", lines: [{ description: "Laptop", unitCost: 2 }], total: 2 }), "its PAR follows");
+  await assertFails(updateDoc(doc(g, "issuances/D1"), { recipient: { name: "Someone else" } }), "not the recipient");
+  await assertFails(updateDoc(doc(g, "issuances/D1"), { number: "2026-10-0777", supplier: "Y" }), "not the number");
+  await assertFails(updateDoc(doc(ctx("acc"), "issuances/D1"), { supplier: "Y" }), "Accounting does not");
+  await assertFails(updateDoc(doc(ctx("eu"), "issuances/D1"), { supplier: "Y" }), "the End-User does not");
+  await env.withSecurityRulesDisabled(c => updateDoc(doc(c.firestore(), "issuances/D1"), { posting: { posted: true } }));
+  await assertFails(updateDoc(doc(g, "issuances/D1"), { supplier: "Z" }), "posted: no more");
+});
+
 test("only the GSO (or admins) inspect, approve or return", async () => {
   await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), "airs/A_NEW"), baseAir({ airNo: "" })));
   const insp = { status: "approved", inspection: { inspectedOk: true }, acceptance: { status: "complete" } };
@@ -781,7 +794,7 @@ test("feedback 11-7: numbers of cancelled documents, fund moves with documents, 
 
 test("rename office: administrators change only the office name on users and records", async () => {
   await env.withSecurityRulesDisabled(async c => { const d = c.firestore();
-    await setDoc(doc(d, "airs/RO1"), baseAir({ status: "issued", airNo: "2026-11-0901", office: "Office of the Municipal Accountant" }));
+    await setDoc(doc(d, "airs/RO1"), baseAir({ status: "issued", posting: { posted: true }, airNo: "2026-11-0901", office: "Office of the Municipal Accountant" }));
     await setDoc(doc(d, "assets/RO2"), asset({ holder: { name: "Juan", position: "Clerk", office: "Office of the Municipal Accountant" }, location: "Office of the Municipal Accountant" }));
     await setDoc(doc(d, "movements/RO3"), { docType: "itr", number: "2026-11-0901", fund: "GF", status: "done", from: { name: "A", office: "Office of the Municipal Accountant" }, to: { name: "B", office: "GSO" } }); });
   const a = ctx("ad"), NEW = "Municipal Accounting Office";

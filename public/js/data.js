@@ -119,31 +119,90 @@ export function saveAir(id, form, submit) {
 export const deleteAir = id => wrap(() => deleteDoc(doc(db, "airs", id)));
 
 /**
- * The GSO edits the whole AIR (the End-User's entries too) while it is with the GSO: submitted for inspection, or approved
- * with nothing issued from it and not posted. Its status, number and fund stay; an approved AIR keeps its items' classes
- * (items are changed, not added or removed: add or remove them before approving).
+ * The GSO edits the whole AIR (the End-User's entries too) while it is with the GSO and nothing of it is posted:
+ * submitted for inspection, approved, or (partly / fully) issued. Its status, number and fund stay. Once inspected its items
+ * are changed, not added or removed, and keep their classes; once issued, the change is carried in the same save to the
+ * PAR / ICS / RIS issued from it (office, supplier, the matching items) and to the property records made from them. An issued
+ * item's quantity stays (cancel and re-issue for that), and a new unit cost may not change its class (PPE / semi-expendable,
+ * or an ICS's low / high value): cancel and re-issue that document instead.
  */
-export const gsoCanEditAir = a => !!a && (a.status === "submitted"
-  || (a.status === "approved" && !a.posting?.posted && !S.d.docs.some(d => (d.airId === a.id || (d.sources || []).includes(a.id)) && d.status !== "cancelled")));
+const liveDocsOfAir = id => S.d.docs.filter(d => (d.airId === id || (d.sources || []).includes(id)) && d.status !== "cancelled");
+export function gsoEditRefusal(a) {
+  if (!a) return "This AIR no longer exists.";
+  if (a.status === "submitted") return "";
+  if (!["approved", "issued"].includes(a.status)) return "Only an AIR with the GSO can be edited here.";
+  if (a.posting?.posted) return "Accounting has posted this AIR. Ask Accounting to unpost it first.";
+  const docs = liveDocsOfAir(a.id);
+  const posted = docs.filter(d => d.posting?.posted);
+  if (posted.length) return `Accounting has posted ${posted.map(d => `${d.docType.toUpperCase()} ${d.number}`).join(", ")}. Ask Accounting to unpost it first.`;
+  if (docs.some(d => d.airId !== a.id)) return "An RIS drawn from the Inventory Registry uses this AIR: it can no longer be edited here.";
+  return "";
+}
+export const gsoCanEditAir = a => !gsoEditRefusal(a);
 export function gsoEditAir(id, form) {
   return wrap(async () => {
-    const f = airFields(form);
+    const f = airFields(form), th = settings().thresholds;
+    const changed = [];
     await runTransaction(db, async tx => {
       const ref = doc(db, "airs", id), snap = await tx.get(ref), old = snap.data();
-      if (!old) throw fail("This AIR no longer exists.");
-      if (!gsoCanEditAir({ ...old, id })) throw fail(old.posting?.posted ? "Accounting has posted this AIR. Ask Accounting to unpost it first." : "Something has been issued from this AIR: cancel those documents first, or use Correct AIR.");
+      const why = gsoEditRefusal(old && { ...old, id }); if (why) throw fail(why);
+      // every read first: the documents issued from it and their property records
+      const docIds = liveDocsOfAir(id).map(d => d.id);
+      const docs = [];
+      for (const did of docIds) { const ds = await tx.get(doc(db, "issuances", did)); if (ds.exists() && ds.data().status !== "cancelled") docs.push({ id: did, ...ds.data() }); }
+      if (docs.some(d => d.posting?.posted)) throw fail("Accounting has posted a document issued from this AIR. Ask Accounting to unpost it first.");
+      const assetIds = docs.flatMap(d => (d.lines || []).map(l => l.assetId).filter(Boolean));
+      const assets = new Map();
+      for (const aid of assetIds) { const as = await tx.get(doc(db, "assets", aid)); if (as.exists()) assets.set(aid, as.data()); }
+
       let lines = f.lines;
-      if (old.status === "approved") {
-        if (lines.length !== old.lines.length || lines.some(l => !old.lines.find(o => o.id === l.id))) throw fail("An approved AIR keeps its items: change them, but do not add or remove any.");
-        lines = old.lines.map(o => { const l = lines.find(x => x.id === o.id); return { ...o, description: l.description, specs: l.specs, unit: l.unit, qty: l.qty, unitCost: l.unitCost, amount: l.amount, stockNo: l.stockNo || o.stockNo || "", issuedQty: 0 }; });
+      if (old.status !== "submitted") {
+        if (lines.length !== old.lines.length || lines.some(l => !old.lines.find(o => o.id === l.id))) throw fail("An inspected AIR keeps its items: change them, but do not add or remove any.");
+        lines = old.lines.map(o => {
+          const l = lines.find(x => x.id === o.id), issued = Number(o.issuedQty) || 0;
+          if (issued > 0 && round2(l.qty) !== round2(o.qty)) throw fail(`"${o.description}": ${issued} already issued, so its quantity stays ${o.qty}. To change it, cancel and re-issue its PAR / ICS / RIS.`);
+          if (issued > 0 && ["ppe", "sx"].includes(o.category) && round2(l.unitCost) !== round2(o.unitCost)) {
+            const now = suggestCat(l.unitCost, th);
+            if (now !== o.category) throw fail(`"${o.description}": at ₱${l.unitCost} it would be ${now === "ppe" ? "PPE (PAR)" : "semi-expendable (ICS)"}, not ${o.category === "ppe" ? "PPE" : "semi-expendable"}. Cancel and re-issue its document instead.`);
+            for (const d of docs) if (d.docType === "ics" && d.sxClass && (d.lines || []).some(x => x.airLineId === o.id) && sxClass(l.unitCost, th) !== d.sxClass)
+              throw fail(`"${o.description}": at ₱${l.unitCost} it would be ${d.sxClass === "low" ? "high" : "low"}-value, not as on ICS ${d.number}. Cancel and re-issue that ICS instead.`);
+          }
+          return { ...o, description: l.description, specs: l.specs, unit: l.unit, qty: issued > 0 ? o.qty : l.qty, unitCost: l.unitCost, amount: round2((issued > 0 ? o.qty : l.qty) * l.unitCost),
+            stockNo: l.stockNo || o.stockNo || "", ...(issued > 0 ? {} : { issuedQty: 0 }) };
+        });
+        if (lines.some(l => l.qty < (Number(l.issuedQty) || 0))) throw fail("A quantity cannot be less than what was already issued.");
       }
       const errs = validateAir({ ...f, lines }); if (errs.length) throw fail(errs[0]);
+      const note = "Edited by the GSO";
       tx.update(ref, { date: f.date, office: f.office, supplier: f.supplier, poNo: f.poNo, poDate: f.poDate, invNo: f.invNo, invDate: f.invDate, purpose: f.purpose,
-        lines, total: linesTotal(lines), history: [...(old.history || []), stamp("Edited by the GSO")], updatedAt: serverTimestamp() });
+        lines, total: linesTotal(lines), history: [...(old.history || []), stamp(note)], updatedAt: serverTimestamp() });
+      // carried to the documents issued from it and their property records
+      for (const d of docs) {
+        let touched = d.office !== f.office || d.supplier !== f.supplier;
+        const dl = (d.lines || []).map(x => {
+          const l = lines.find(y => y.id === x.airLineId); if (!l) return x;
+          const nx = { ...x, description: l.description, specs: l.specs, unit: l.unit, unitCost: l.unitCost, amount: round2(x.qty * l.unitCost) };
+          if (["description", "specs", "unit", "unitCost"].some(k => nx[k] !== x[k])) touched = true;
+          const as = x.assetId && assets.get(x.assetId);
+          if (as && ["description", "specs", "unit", "unitCost"].some(k => nx[k] !== x[k])) {
+            const cost = round2(as.qty * l.unitCost);
+            tx.update(doc(db, "assets", x.assetId), { description: l.description, specs: l.specs, unit: l.unit, unitCost: l.unitCost, cost,
+              ...(as.itemType === "ppe" ? { residualValue: residualFor(as.accountCode, cost) } : {}),
+              history: [...(as.history || []), stamp(`${note} on AIR ${old.airNo}`)], updatedAt: serverTimestamp() });
+          }
+          return nx;
+        });
+        if (!touched) continue;
+        tx.update(doc(db, "issuances", d.id), { office: d.airId === id ? f.office : d.office, supplier: d.airId === id ? f.supplier : d.supplier, lines: dl, total: linesTotal(dl),
+          history: [...(d.history || []), stamp(`${note} on AIR ${old.airNo}`)], updatedAt: serverTimestamp() });
+        changed.push(`${d.docType.toUpperCase()} ${d.number}`);
+      }
     });
-    audit("air_gso_edit", "air", id, {});
+    audit("air_gso_edit", "air", id, { documents: changed });
+    return changed;
   });
 }
+const suggestCat = (cost, th) => (Number(cost) || 0) >= th.capitalization ? "ppe" : "sx";
 
 /* ---------------- AIR (GSO inspection) ---------------- */
 export function returnAir(id, remarks) {

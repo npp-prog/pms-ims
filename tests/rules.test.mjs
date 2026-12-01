@@ -159,6 +159,18 @@ test("Accounting changes the accounts of an unposted AIR and its documents; neve
   await assertSucceeds(updateDoc(doc(acc, "airs/A_APPR"), { posting: { posted: false } }), "unposting still works");
 });
 
+test("a cancelled document's number can be used again: its claim moves", async () => {
+  const g = ctx("gso");
+  await env.withSecurityRulesDisabled(async c => { const d = c.firestore();
+    await setDoc(doc(d, "issuances/OLD1"), baseDoc({ docType: "ics", number: "SPHV-2026-02-0002", status: "cancelled", origin: "pms", airId: null }));
+    await setDoc(doc(d, "issuances/LIVE1"), baseDoc({ docType: "ics", number: "SPHV-2026-02-0003" }));
+    await setDoc(doc(d, "docNumbers/GF_ics_SPHV-2026-02-0002"), { number: "SPHV-2026-02-0002", type: "ics", path: "issuances/OLD1", by: "x" });
+    await setDoc(doc(d, "docNumbers/GF_ics_SPHV-2026-02-0003"), { number: "SPHV-2026-02-0003", type: "ics", path: "issuances/LIVE1", by: "x" }); });
+  await assertSucceeds(setDoc(doc(g, "docNumbers/GF_ics_SPHV-2026-02-0002"), { number: "SPHV-2026-02-0002", type: "ics", path: "issuances/NEW1", by: "gso" }), "held by a cancelled ICS: it moves");
+  await assertFails(setDoc(doc(g, "docNumbers/GF_ics_SPHV-2026-02-0003"), { number: "SPHV-2026-02-0003", type: "ics", path: "issuances/NEW2", by: "gso" }), "held by a live ICS: never");
+  await assertFails(setDoc(doc(ctx("eu"), "docNumbers/GF_ics_SPHV-2026-02-0003"), { number: "SPHV-2026-02-0003", type: "ics", path: "issuances/NEW2", by: "eu" }), "not for anyone else either");
+});
+
 test("only the GSO (or admins) inspect, approve or return", async () => {
   await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), "airs/A_NEW"), baseAir({ airNo: "" })));
   const insp = { status: "approved", inspection: { inspectedOk: true }, acceptance: { status: "complete" } };

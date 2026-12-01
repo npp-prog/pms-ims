@@ -34,6 +34,16 @@ function numberTaken(fund, type, number) {
   return S.d.movements.some(m => m.docType === type && same(m));
 }
 /**
+ * Inside a transaction: is the number's claim free? Free when there is none, or when the document holding it was cancelled
+ * (or no longer exists): a cancelled document's number may be used again (the user's rule), the claim then moves.
+ */
+async function claimFree(tx, claim) {
+  const c = await tx.get(claim); if (!c.exists()) return true;
+  const path = String(c.data().path || ""); if (!/^[a-zA-Z]+\/[^/]+$/.test(path)) return false;
+  const holder = await tx.get(doc(db, path));
+  return !holder.exists() || holder.data().status === "cancelled";
+}
+/**
  * The number for a new document, inside a transaction (reads happen before any write). Automatic numbering takes the
  * next number of its series (starting from the administrator's starting number); manual numbering takes the number typed.
  * Either way the number is claimed in docNumbers/{fund}_{type}_{number}, so it can never be used twice in a fund.
@@ -54,14 +64,14 @@ async function readCounter(tx, fund, type, date, cls = "", manual = "") {
     for (let tries = 0; ; tries++) {
       const number = formatDocNo(cfg.format, { date, fund, cls, seq });
       const claim = doc(db, "docNumbers", `${fund}_${type}_${encodeURIComponent(number)}`);
-      if (!(await tx.get(claim)).exists() && !numberTaken(fund, type, number)) { out = { ref, seq, number, claim }; break; }
+      if (!numberTaken(fund, type, number) && await claimFree(tx, claim)) { out = { ref, seq, number, claim }; break; }
       if (tries >= 400) throw fail(`The next ${DOC_LABEL[type]} numbers are all used. Type the number in the ${DOC_LABEL[type]} No. box, or ask the administrator to set the next number in Settings → Document numbering.`);
       seq += 1;
     }
     return out;
   }
   out.claim = doc(db, "docNumbers", `${fund}_${type}_${encodeURIComponent(out.number)}`);
-  if ((await tx.get(out.claim)).exists() || numberTaken(fund, type, out.number))
+  if (numberTaken(fund, type, out.number) || !(await claimFree(tx, out.claim)))
     throw fail(`${DOC_LABEL[type]} No. ${out.number} is already used in this fund. Type another number, or leave the box blank to take the next free one.`);
   return out;
 }
@@ -475,6 +485,11 @@ export function issueRisFromStock(fund, picks, header) {
 }
 
 /** Cancels an unposted PAR/ICS/RIS and returns its quantities to the AIR so they can be issued again. */
+/** The claim on a document's number, when it is this document's (to release it when the document is cancelled). */
+async function ownClaim(tx, d, ref) {
+  const claim = doc(db, "docNumbers", `${d.fund}_${d.docType}_${encodeURIComponent(d.number)}`), c = await tx.get(claim);
+  return c.exists() && c.data().path === ref.path ? claim : null;
+}
 export function cancelDoc(docId, reason) {
   return wrap(async () => {
     await runTransaction(db, async tx => {
@@ -486,8 +501,10 @@ export function cancelDoc(docId, reason) {
         // PAR / ICS for register items: the items stay in the register, only the link to this document goes
         const snaps = [];
         for (const l of d.lines) snaps.push(await tx.get(doc(db, "assets", l.assetId)));
+        const regClaim = await ownClaim(tx, d, ref);
         tx.update(ref, { status: "cancelled", cancel: { reason, by: me(), at: new Date().toISOString() }, updatedAt: serverTimestamp() });
         snaps.forEach(x => { if (x.exists() && x.data().parIcs?.docId === docId) tx.update(x.ref, { parIcs: null, history: [...(x.data().history || []), stamp(`${d.docType.toUpperCase()} ${d.number} cancelled`, reason)], updatedAt: serverTimestamp() }); });
+        if (regClaim) tx.delete(regClaim); // the number can be used again
         return;
       }
       if (d.origin === "pms") {
@@ -495,8 +512,10 @@ export function cancelDoc(docId, reason) {
         const snaps = [];
         for (const l of d.lines) if (l.assetId) snaps.push(await tx.get(doc(db, "assets", l.assetId)));
         if (snaps.some(x => x.exists() && x.data().status !== "active")) throw fail("Some of this property was already transferred, returned or disposed. Reverse those first.");
+        const pmsClaim = await ownClaim(tx, d, ref);
         tx.update(ref, { status: "cancelled", cancel: { reason, by: me(), at: new Date().toISOString() }, updatedAt: serverTimestamp() });
         snaps.forEach(x => { if (x.exists()) tx.update(x.ref, { status: "cancelled", history: [...(x.data().history || []), stamp(`${d.docType.toUpperCase()} ${d.number} cancelled`, reason)], updatedAt: serverTimestamp() }); });
+        if (pmsClaim) tx.delete(pmsClaim); // the number can be used again
         return;
       }
       // the quantities go back to each AIR the document drew from (an RIS from the Inventory Registry may draw from several)
@@ -543,7 +562,7 @@ export function renumber(kind, id, newNumber, reason = "") {
       if (d.status === "cancelled") throw fail("A cancelled document keeps its number.");
       if (number === old) throw fail("That is already its number.");
       const claim = doc(db, "docNumbers", `${d.fund}_${type}_${encodeURIComponent(number)}`), oldClaim = doc(db, "docNumbers", `${d.fund}_${type}_${encodeURIComponent(old)}`);
-      if ((await tx.get(claim)).exists() || numberTaken(d.fund, type, number)) throw fail(`${label} No. ${number} is already used in this fund.`);
+      if (numberTaken(d.fund, type, number) || !(await claimFree(tx, claim))) throw fail(`${label} No. ${number} is already used in this fund.`);
       const hadOld = (await tx.get(oldClaim)).exists();
       // what follows the number
       const docs = kind === "air" ? S.d.docs.filter(x => x.airId === id) : [];

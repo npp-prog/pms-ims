@@ -151,7 +151,12 @@ service cloud.firestore {
     match /docNumbers/{id} {
       allow read: if active();
       allow create: if active() && request.resource.data.by == request.auth.uid;
-      allow update: if false;
+      // a cancelled document's number may be used again (the user's rule): the claim moves to the new document when the
+      // document holding it was cancelled (or no longer exists)
+      allow update: if active() && request.resource.data.by == request.auth.uid && request.resource.data.number == resource.data.number
+        && resource.data.path is string
+        && (!exists(/databases/$(database)/documents/$(resource.data.path.split('/')[0])/$(resource.data.path.split('/')[1]))
+          || get(/databases/$(database)/documents/$(resource.data.path.split('/')[0])/$(resource.data.path.split('/')[1])).data.get('status', '') == 'cancelled');
       // released when the GSO renumbers a 2026 document (or moves a CAR to another fund): only once the document no longer
       // carries this number in this fund
       allow delete: if issuer() && resource.data.type in ['air', 'par', 'ics', 'ris', 'ccar', 'ptr', 'itr', 'prs', 'rrsp', 'dsp'] && resource.data.path is string

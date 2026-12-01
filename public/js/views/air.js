@@ -243,6 +243,18 @@ export function detail(main, [id]) {
           <div class="table-wrap"><table><thead><tr><th>Document</th><th>Date</th><th>Received by</th><th class="right">Amount</th><th>Accounting</th></tr></thead>
           <tbody>${docs.map(d => `<tr class="click" onclick="location.hash='#/issuances/${d.id}'"><td><b>${esc(d.docType.toUpperCase())} ${esc(d.number)}</b></td><td>${fmtDate(d.date)}</td><td>${esc(d.recipient?.name)}</td><td class="right">${money(d.total)}</td>
             <td>${docStatusBadge(d)}${d.posting?.posted ? `<div class="xs muted">${esc(d.posting.ref)} · ${fmtDate(d.posting.date)}</div>${d.posting.remarks ? `<div class="xs muted">${esc(d.posting.remarks)}</div>` : ""}` : ""}</td></tr>`).join("")}</tbody></table></div></div>` : ""}
+        ${(() => { // Summary of entry: the AIR's items totalled by account (for the JEV)
+          const by = new Map();
+          for (const l of (a.lines || []).filter(l => l.accountCode && l.category !== "noninv")) {
+            const e = by.get(l.accountCode) || { code: l.accountCode, cat: l.category, n: 0, amt: 0 };
+            e.n++; e.amt += Number(l.amount) || 0; by.set(l.accountCode, e);
+          }
+          const rows = [...by.values()].sort((x, y) => x.code.localeCompare(y.code));
+          return rows.length ? `<div class="card"><div class="card-head"><h3>Summary of entry</h3><span class="small muted">By account</span></div>
+            <div class="table-wrap"><table><thead><tr><th>Account</th><th>Class</th><th class="right">Items</th><th class="right">Amount</th></tr></thead><tbody>
+            ${rows.map(e => `<tr><td><b>${esc(e.code)}</b><div class="xs muted">${esc(accountName(e.code))}</div></td><td>${catBadge(e.cat)}</td><td class="right">${e.n}</td><td class="right">${money(e.amt)}</td></tr>`).join("")}</tbody>
+            <tfoot><tr><td colspan="3" class="right">Total</td><td class="right tot">${money(rows.reduce((t, e) => t + e.amt, 0))}</td></tr></tfoot></table></div></div>` : "";
+        })()}
       </div>
       <div>
         <div class="card"><h3>Details</h3><dl class="kv">

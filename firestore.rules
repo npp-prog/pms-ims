@@ -333,6 +333,10 @@ service cloud.firestore {
           'cost', 'unitCost', 'dateAcquired', 'accountCode', 'depBaseline', 'priorAdjustment', 'components',
           'revaluations', 'adjustments', 'accountChanges', 'fundChanges', 'fund', 'reactivations', 'status', 'disposal'])
           && (request.resource.data.status == resource.data.status || (resource.data.status == 'disposed' && request.resource.data.status == 'active')))
+        // the GSO edited the AIR (PAR / ICS not posted): the item's account follows, with what depends on it
+        || (request.resource.data.get('accountCode', '') != resource.data.get('accountCode', '') && resource.data.source.kind in ['par', 'ics']
+          && onlyChanged(['accountCode', 'description', 'specs', 'unit', 'unitCost', 'cost', 'residualValue', 'usefulLifeYears', 'depreciable', 'history', 'updatedAt'])
+          && issuer() && getAfter(/databases/$(database)/documents/issuances/$(resource.data.source.docId)).data.posting.posted == false)
         // the PAR / ICS (or its AIR) was renumbered: the item's copy of the number follows
         || (issuer() && onlyChanged(['source', 'history', 'updatedAt']) && request.resource.data.source.kind == resource.data.source.kind
           && request.resource.data.source.docId == resource.data.source.docId)

@@ -4,7 +4,7 @@ import {
   db, doc, collection, setDoc, updateDoc, deleteDoc, addDoc, runTransaction, serverTimestamp, arrayUnion, getDocs, writeBatch, dbError, query, where
 } from "./fb.js";
 import { S, settings, can, isSuper } from "./state.js";
-import { SUPERADMIN_EMAILS, DOC_TYPES, ppeAccount, isSxAccount, fundName } from "./core/catalog.js";
+import { SUPERADMIN_EMAILS, DOC_TYPES, ppeAccount, isSxAccount, fundName, ACCOUNTS_BY_CATEGORY } from "./core/catalog.js";
 import { residualFor, defaultLife, checkMovement, movementDocType, isDepreciable, isPeriod, CIP_COST_FIELDS, cipTotal, repairTotal, repairStage, hasPostedDepreciation } from "./core/assets.js";
 import { specialGroup } from "./core/cards.js";
 import {
@@ -167,7 +167,10 @@ export function gsoEditAir(id, form) {
             for (const d of docs) if (d.docType === "ics" && d.sxClass && (d.lines || []).some(x => x.airLineId === o.id) && sxClass(l.unitCost, th) !== d.sxClass)
               throw fail(`"${o.description}": at ₱${l.unitCost} it would be ${d.sxClass === "low" ? "high" : "low"}-value, not as on ICS ${d.number}. Cancel and re-issue that ICS instead.`);
           }
-          return { ...o, description: l.description, specs: l.specs, unit: l.unit, qty: issued > 0 ? o.qty : l.qty, unitCost: l.unitCost, amount: round2((issued > 0 ? o.qty : l.qty) * l.unitCost),
+          // the account: changed only within the item's class (PPE, semi-expendable, supplies)
+          const acct = String(l.accountCode || o.accountCode || "");
+          if (acct !== o.accountCode && !(ACCOUNTS_BY_CATEGORY[o.category] || []).some(x => x[1] === acct)) throw fail(`"${o.description}": that account is not a ${o.category === "ppe" ? "PPE" : o.category === "sx" ? "semi-expendable" : "supplies"} account.`);
+          return { ...o, accountCode: acct, description: l.description, specs: l.specs, unit: l.unit, qty: issued > 0 ? o.qty : l.qty, unitCost: l.unitCost, amount: round2((issued > 0 ? o.qty : l.qty) * l.unitCost),
             stockNo: l.stockNo || o.stockNo || "", ...(issued > 0 ? {} : { issuedQty: 0 }) };
         });
         if (lines.some(l => l.qty < (Number(l.issuedQty) || 0))) throw fail("A quantity cannot be less than what was already issued.");
@@ -181,13 +184,18 @@ export function gsoEditAir(id, form) {
         let touched = d.office !== f.office || d.supplier !== f.supplier;
         const dl = (d.lines || []).map(x => {
           const l = lines.find(y => y.id === x.airLineId); if (!l) return x;
-          const nx = { ...x, description: l.description, specs: l.specs, unit: l.unit, unitCost: l.unitCost, amount: round2(x.qty * l.unitCost) };
-          if (["description", "specs", "unit", "unitCost"].some(k => nx[k] !== x[k])) touched = true;
+          const nx = { ...x, description: l.description, specs: l.specs, unit: l.unit, unitCost: l.unitCost, amount: round2(x.qty * l.unitCost), accountCode: l.accountCode || x.accountCode };
+          const KEYS = ["description", "specs", "unit", "unitCost", "accountCode"];
+          if (KEYS.some(k => nx[k] !== x[k])) touched = true;
           const as = x.assetId && assets.get(x.assetId);
-          if (as && ["description", "specs", "unit", "unitCost"].some(k => nx[k] !== x[k])) {
-            const cost = round2(as.qty * l.unitCost);
+          if (as && KEYS.some(k => nx[k] !== x[k])) {
+            const cost = round2(as.qty * l.unitCost), acct = nx.accountCode, newAcct = acct !== as.accountCode;
+            // a PPE item on another account: its residual value, and its useful life if it had the old account's
+            const ppe = as.itemType === "ppe", life = ppe && newAcct && Number(as.usefulLifeYears) === defaultLife(as.accountCode) ? defaultLife(acct) || as.usefulLifeYears : as.usefulLifeYears;
             tx.update(doc(db, "assets", x.assetId), { description: l.description, specs: l.specs, unit: l.unit, unitCost: l.unitCost, cost,
-              ...(as.itemType === "ppe" ? { residualValue: residualFor(as.accountCode, cost) } : {}),
+              ...(newAcct ? { accountCode: acct } : {}),
+              ...(ppe ? { residualValue: residualFor(acct, cost) } : {}),
+              ...(ppe && newAcct ? { usefulLifeYears: life, depreciable: !!ppeAccount(acct)?.depreciable && life > 0 } : {}),
               history: [...(as.history || []), stamp(`${note} on AIR ${old.airNo}`)], updatedAt: serverTimestamp() });
           }
           return nx;

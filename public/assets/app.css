@@ -1192,3 +1192,6 @@ a.lm-item:hover { background: #f3f8f9; }
 /* The seal and name at the top of the public pages lead to the home (sign-in) page */
 .pt-home { display: flex; align-items: center; gap: .75rem; min-width: 0; flex: 1; color: inherit; text-decoration: none; }
 .pt-home:hover b { text-decoration: underline; }
+
+/* GSO's AIR edit: an inspected item's account, under its description */
+#lb .acct-pick { width: 100%; min-width: 220px; }

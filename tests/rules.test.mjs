@@ -133,6 +133,16 @@ test("an issued AIR edited by the GSO: its unposted documents follow; never once
   await assertFails(updateDoc(doc(g, "issuances/D1"), { supplier: "Z" }), "posted: no more");
 });
 
+test("the GSO's AIR edit changes a property record's account while its PAR / ICS is not posted", async () => {
+  const g = ctx("gso");
+  await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), "assets/AC1"), asset({ source: { kind: "par", docId: "D1", number: "2026-10-0001" } })));
+  await assertSucceeds(updateDoc(doc(g, "assets/AC1"), { accountCode: "10705020", residualValue: 1, usefulLifeYears: 10, depreciable: true }), "PAR not posted");
+  await assertFails(updateDoc(doc(g, "assets/AC1"), { accountCode: "10705030", fund: "SEF" }), "never the fund with it");
+  await assertFails(updateDoc(doc(ctx("eu"), "assets/AC1"), { accountCode: "10705030" }), "the End-User does not");
+  await env.withSecurityRulesDisabled(c => updateDoc(doc(c.firestore(), "issuances/D1"), { posting: { posted: true } }));
+  await assertFails(updateDoc(doc(g, "assets/AC1"), { accountCode: "10705030" }), "PAR posted: Accounting reclassifies");
+});
+
 test("only the GSO (or admins) inspect, approve or return", async () => {
   await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), "airs/A_NEW"), baseAir({ airNo: "" })));
   const insp = { status: "approved", inspection: { inspectedOk: true }, acceptance: { status: "complete" } };
@@ -238,7 +248,8 @@ test("property records: who creates, who changes what, who reads", async () => {
   await assertSucceeds(getDocs(collection(ctx("acc"), "assets")));
   // changing
   await assertSucceeds(updateDoc(doc(ctx("gso"), "assets/P1"), { holder: { name: "Jose" }, custodianUid: "", status: "active" }));
-  await assertFails(updateDoc(doc(ctx("gso"), "assets/P1"), { accountCode: "10705020" }));
+  // the account: only with its AIR edit while its PAR / ICS is unposted (see that test); never on an imported item
+  await assertFails(updateDoc(doc(ctx("gso"), "assets/N5"), { accountCode: "10705020" }));
   await assertFails(updateDoc(doc(ctx("gso"), "assets/P1"), { fund: "SEF" }));
   await assertFails(updateDoc(doc(ctx("gso"), "assets/P1"), { status: "stolen" }));
   await assertSucceeds(updateDoc(doc(ctx("acc"), "assets/P1"), { usefulLifeYears: 7, residualValue: 3000 }));

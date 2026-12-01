@@ -88,7 +88,7 @@ export function form(main, [id]) {
   let lines = a ? a.lines.map(l => ({ ...l })) : [{ id: uid(), kind: "equipment", unit: "unit", qty: 1 }];
   const missing = gso ? [] : a ? airMissingFiles(a.id) : ["photo", "invoice"];
   main.innerHTML = `<div class="page-head"><div><h1>${gso ? (a.airNo ? `Edit AIR ${esc(a.airNo)}` : "Edit Delivery Report") : a ? "Edit Delivery Report" : "New Delivery Report"}</h1></div></div>
-    ${gso ? `<div class="notice info">You are editing ${a.airNo ? "this AIR" : "this Delivery Report"} as the GSO: every entry can be corrected${fixed ? ". It is inspected, so its items keep their classes and cannot be added or removed" : ""}. Its status${a.airNo ? ", AIR No." : ""} and fund stay as they are.${issuedDocs.length ? `<br><b>Issued on ${esc(issuedDocs.map(d => `${d.docType.toUpperCase()} ${d.number}`).join(", "))}:</b> your changes are carried to ${issuedDocs.length === 1 ? "it" : "them"} and to the property records made from ${issuedDocs.length === 1 ? "it" : "them"} when you save. The quantity of an item already issued stays, and a new unit cost may not change its class (PPE / semi-expendable): for those, cancel and re-issue the document.` : ""}</div>` : ""}
+    ${gso ? `<div class="notice info">You are editing ${a.airNo ? "this AIR" : "this Delivery Report"} as the GSO: every entry can be corrected${fixed ? ". It is inspected, so its items keep their classes (their account can be changed within the class) and cannot be added or removed" : ""}. Its status${a.airNo ? ", AIR No." : ""} and fund stay as they are.${issuedDocs.length ? `<br><b>Issued on ${esc(issuedDocs.map(d => `${d.docType.toUpperCase()} ${d.number}`).join(", "))}:</b> your changes are carried to ${issuedDocs.length === 1 ? "it" : "them"} and to the property records made from ${issuedDocs.length === 1 ? "it" : "them"} when you save. The quantity of an item already issued stays, and a new unit cost may not change its class (PPE / semi-expendable): for those, cancel and re-issue the document.` : ""}</div>` : ""}
     ${a?.status === "returned" && a.gsoRemarks ? `<div class="notice bad"><b>Returned by the GSO:</b> ${esc(a.gsoRemarks)}</div>` : ""}
     <form id="af" class="card" novalidate>
       <div class="grid g4">
@@ -148,11 +148,15 @@ export function form(main, [id]) {
     }
     $("[data-hint]", tr).textContent = l.autoNo && l.stockNo ? "Item No. from earlier deliveries" : "";
   };
+  // an inspected item's account, chosen within its class (its current one always listed)
+  const acctPick = l => { const rows = ACCOUNTS_BY_CATEGORY[l.category], cur = String(l.accountCode || "");
+    const list = cur && !rows.some(r => r[1] === cur) ? [["Current account", cur, accountName(cur) || "as recorded"], ...rows] : rows;
+    return `<label class="xs" style="display:block;margin:.35rem 0 .15rem">Account</label><select data-k="accountCode" class="w-lg acct-pick">${accountOpts(list, cur)}</select>`; };
   const lb = $("#lb", main);
   const draw = () => {
     lb.innerHTML = lines.map((l, i) => `<tr data-i="${i}">
       <td><select data-k="kind" class="w-sm" ${fixed ? "disabled" : ""}>${opts([["equipment", "Equipment"], ["supplies", "Supplies"], ["services", "Services / Labor"]], l.kind)}</select></td>
-      <td><input data-k="description" class="w-lg" list="itemlist" autocomplete="off" value="${esc(l.description || "")}" placeholder="What was delivered"><div class="xs muted" data-hint>${l.autoNo ? "Item No. from earlier deliveries" : ""}</div></td>
+      <td><input data-k="description" class="w-lg" list="itemlist" autocomplete="off" value="${esc(l.description || "")}" placeholder="What was delivered"><div class="xs muted" data-hint>${l.autoNo ? "Item No. from earlier deliveries" : ""}</div>${fixed && ACCOUNTS_BY_CATEGORY[l.category] ? acctPick(l) : ""}</td>
       <td><input data-k="stockNo" class="w-sm" list="itemnos" autocomplete="off" value="${esc(l.stockNo || "")}" placeholder="auto"></td>
       <td><textarea data-k="specs" class="w-md" placeholder="Brand, model, serial…">${esc(l.specs || "")}</textarea></td>
       <td><input data-k="unit" class="w-xs" value="${esc(l.unit || "")}"></td>

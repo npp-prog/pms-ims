@@ -143,6 +143,22 @@ test("the GSO's AIR edit changes a property record's account while its PAR / ICS
   await assertFails(updateDoc(doc(g, "assets/AC1"), { accountCode: "10705030" }), "PAR posted: Accounting reclassifies");
 });
 
+test("Accounting changes the accounts of an unposted AIR and its documents; never once posted", async () => {
+  const acc = ctx("acc");
+  await env.withSecurityRulesDisabled(c => updateDoc(doc(c.firestore(), "airs/A_APPR"), { status: "issued" }));
+  await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), "assets/AC2"), asset({ source: { kind: "par", docId: "D1", number: "2026-10-0001" } })));
+  await assertSucceeds(updateDoc(doc(acc, "airs/A_APPR"), { lines: [{ id: "L1", accountCode: "10705020" }], history: [] }), "the AIR's items");
+  await assertSucceeds(updateDoc(doc(acc, "issuances/D1"), { lines: [{ airLineId: "L1", accountCode: "10705020" }], history: [] }), "its PAR's items");
+  await assertSucceeds(updateDoc(doc(acc, "assets/AC2"), { accountCode: "10705020", residualValue: 1 }), "the property record");
+  await assertFails(updateDoc(doc(acc, "airs/A_APPR"), { lines: [], supplier: "X" }), "not the supplier");
+  await assertFails(updateDoc(doc(acc, "issuances/D1"), { lines: [], recipient: { name: "X" } }), "not the recipient");
+  await assertFails(updateDoc(doc(ctx("eu"), "airs/A_APPR"), { lines: [] }), "the End-User does not");
+  await env.withSecurityRulesDisabled(async c => { const d = c.firestore(); await updateDoc(doc(d, "airs/A_APPR"), { posting: { posted: true } }); await updateDoc(doc(d, "issuances/D1"), { posting: { posted: true } }); });
+  await assertFails(updateDoc(doc(acc, "airs/A_APPR"), { lines: [{ id: "L1", accountCode: "10705030" }] }), "posted AIR: no");
+  await assertFails(updateDoc(doc(acc, "issuances/D1"), { lines: [{ airLineId: "L1", accountCode: "10705030" }] }), "posted PAR: no");
+  await assertSucceeds(updateDoc(doc(acc, "airs/A_APPR"), { posting: { posted: false } }), "unposting still works");
+});
+
 test("only the GSO (or admins) inspect, approve or return", async () => {
   await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), "airs/A_NEW"), baseAir({ airNo: "" })));
   const insp = { status: "approved", inspection: { inspectedOk: true }, acceptance: { status: "complete" } };

@@ -202,7 +202,7 @@ export function gsoEditAir(id, form) {
         });
         if (!touched) continue;
         tx.update(doc(db, "issuances", d.id), { office: d.airId === id ? f.office : d.office, supplier: d.airId === id ? f.supplier : d.supplier, lines: dl, total: linesTotal(dl),
-          history: [...(d.history || []), stamp(`${note} on AIR ${old.airNo}`)], updatedAt: serverTimestamp() });
+          ...revisionOf(d, `${note} on AIR ${old.airNo}`), history: [...(d.history || []), stamp(`${note} on AIR ${old.airNo} — revised (Rev. ${(Number(d.revision) || 0) + 1})`)], updatedAt: serverTimestamp() });
         changed.push(`${d.docType.toUpperCase()} ${d.number}`);
       }
     });
@@ -210,6 +210,60 @@ export function gsoEditAir(id, form) {
     return changed;
   });
 }
+/**
+ * Accounting (or the GSO) changes the accounts of an inspected AIR's items before it is posted, each within its class; the
+ * new account goes to the PAR / ICS / RIS issued from it and to their property records (for PPE also the residual value,
+ * the useful life when it was the old account's, and whether it depreciates). accounts: { airLineId: accountCode }.
+ */
+export function changeAirAccounts(id, accounts) {
+  return wrap(async () => {
+    const changed = [];
+    await runTransaction(db, async tx => {
+      const ref = doc(db, "airs", id), old = (await tx.get(ref)).data();
+      const why = gsoEditRefusal(old && { ...old, id }); if (why) throw fail(why);
+      if (old.status === "submitted") throw fail("The GSO classes the items at inspection first.");
+      const docs = [];
+      for (const did of liveDocsOfAir(id).map(d => d.id)) { const ds = await tx.get(doc(db, "issuances", did)); if (ds.exists() && ds.data().status !== "cancelled") docs.push({ id: did, ...ds.data() }); }
+      if (docs.some(d => d.posting?.posted)) throw fail("Accounting has posted a document issued from this AIR. Unpost it first.");
+      const assets = new Map();
+      for (const aid of docs.flatMap(d => (d.lines || []).map(l => l.assetId).filter(Boolean))) { const as = await tx.get(doc(db, "assets", aid)); if (as.exists()) assets.set(aid, as.data()); }
+      const lines = old.lines.map(o => {
+        const acct = String(accounts[o.id] || o.accountCode || "");
+        if (acct === o.accountCode) return o;
+        if (!(ACCOUNTS_BY_CATEGORY[o.category] || []).some(x => x[1] === acct)) throw fail(`"${o.description}": that account is not a ${o.category === "ppe" ? "PPE" : o.category === "sx" ? "semi-expendable" : "supplies"} account.`);
+        return { ...o, accountCode: acct };
+      });
+      const moved = lines.filter((l, i) => l.accountCode !== old.lines[i].accountCode);
+      if (!moved.length) throw fail("No account was changed.");
+      const note = `Account changed by ${me().name || "Accounting"}: ${moved.map(l => `${l.description} → ${l.accountCode}`).join("; ")}`;
+      tx.update(ref, { lines, history: [...(old.history || []), stamp(note)], updatedAt: serverTimestamp() });
+      for (const d of docs) {
+        let touched = false;
+        const dl = (d.lines || []).map(x => {
+          const l = moved.find(y => y.id === x.airLineId); if (!l || x.accountCode === l.accountCode) return x;
+          touched = true;
+          const as = x.assetId && assets.get(x.assetId);
+          if (as && as.accountCode !== l.accountCode) {
+            const ppe = as.itemType === "ppe", acct = l.accountCode;
+            const life = ppe && Number(as.usefulLifeYears) === defaultLife(as.accountCode) ? defaultLife(acct) || as.usefulLifeYears : as.usefulLifeYears;
+            tx.update(doc(db, "assets", x.assetId), { accountCode: acct,
+              ...(ppe ? { residualValue: residualFor(acct, as.cost), usefulLifeYears: life, depreciable: !!ppeAccount(acct)?.depreciable && life > 0 } : {}),
+              history: [...(as.history || []), stamp(`${note.split(":")[0]} on AIR ${old.airNo}: ${as.accountCode} → ${acct}`)], updatedAt: serverTimestamp() });
+          }
+          return { ...x, accountCode: l.accountCode };
+        });
+        if (!touched) continue;
+        tx.update(doc(db, "issuances", d.id), { lines: dl, ...revisionOf(d, `${note.split(":")[0]} on AIR ${old.airNo}`),
+          history: [...(d.history || []), stamp(`${note.split(":")[0]} on AIR ${old.airNo} — revised (Rev. ${(Number(d.revision) || 0) + 1})`)], updatedAt: serverTimestamp() });
+        changed.push(`${d.docType.toUpperCase()} ${d.number}`);
+      }
+    });
+    audit("air_accounts", "air", id, { documents: changed });
+    return changed;
+  });
+}
+/** A PAR / ICS / RIS changed by an edit of its AIR: the next revision (printed "REVISED — Rev. n"; signed again). */
+const revisionOf = (d, why) => ({ revision: (Number(d.revision) || 0) + 1, revisedAt: new Date().toISOString(), revisedBy: me(), revisedWhy: why });
 const suggestCat = (cost, th) => (Number(cost) || 0) >= th.capitalization ? "ppe" : "sx";
 
 /* ---------------- AIR (GSO inspection) ---------------- */

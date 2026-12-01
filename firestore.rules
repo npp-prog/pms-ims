@@ -218,9 +218,10 @@ service cloud.firestore {
         // GSO renumbers an AIR dated 2026
         || (issuer() && in2026(resource.data) && resource.data.airNo != '' && request.resource.data.airNo is string
           && request.resource.data.airNo.size() > 0 && onlyChanged(['airNo', 'history', 'updatedAt']))
-        // Accounting posts / unposts the receipt of supplies
+        // Accounting posts / unposts the receipt of supplies; or, while it is not posted, changes its items' accounts
         || (poster() && resource.data.status in ['approved', 'issued']
-          && onlyChanged(['posting', 'history', 'updatedAt']))
+          && onlyChanged(['posting', 'history', 'updatedAt', 'lines'])
+          && (request.resource.data.lines == resource.data.lines || !resource.data.get('posting', {}).get('posted', false)))
         // the GSO moves an approved AIR Accounting has not posted to another fund, its AIR No. claimed there in the same write
         || (issuer() && resource.data.status in ['approved', 'issued'] && resource.data.get('posting', {}).get('posted', false) == false
           && onlyChanged(['fund', 'history', 'updatedAt']) && validFund(request.resource.data.fund)
@@ -269,7 +270,7 @@ service cloud.firestore {
       allow update: if
         // the GSO edited its AIR (not posted): the unposted document's office, supplier and items follow (cheapest tests first)
         (resource.data.status == 'issued' && resource.data.posting.posted == false
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['office', 'supplier', 'lines', 'total', 'history', 'updatedAt'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['office', 'supplier', 'lines', 'total', 'history', 'updatedAt', 'revision', 'revisedAt', 'revisedBy', 'revisedWhy'])
           && issuer())
         // GSO cancels a document Accounting has not posted
         || (issuer() && resource.data.status == 'issued' && resource.data.posting.posted == false
@@ -277,7 +278,9 @@ service cloud.firestore {
           && onlyChanged(['status', 'cancel', 'updatedAt']))
         // Accounting posts / unposts — an RIS only with its RSMI, and once its AIR is posted (or in the same batch); a PAR / ICS
         // keeps which of its lines were matched to items already in the registry (registryMatches: { new record: registry item })
-        || (poster() && resource.data.status == 'issued' && onlyChanged(['posting', 'registryMatches', 'updatedAt'])
+        || (poster() && resource.data.status == 'issued' && onlyChanged(['posting', 'registryMatches', 'updatedAt', 'lines', 'history', 'revision', 'revisedAt', 'revisedBy', 'revisedWhy'])
+          // (its items' accounts, only while it is not posted)
+          && (request.resource.data.get('lines', []) == resource.data.get('lines', []) || resource.data.posting.posted == false)
           && (request.resource.data.get('registryMatches', {}).size() == 0 || resource.data.docType in ['par', 'ics'])
           && (resource.data.docType != 'ris' || request.resource.data.posting.posted != true
             || (getAfter(/databases/$(database)/documents/airs/$(resource.data.airId)).data.get('posting', {}).get('posted', false) == true

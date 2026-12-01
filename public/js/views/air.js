@@ -6,7 +6,7 @@ import {
 } from "../ui.js";
 import { FUNDS, fundName, CATEGORIES, ACCOUNTS_BY_CATEGORY, accountName } from "../core/catalog.js";
 import { numberingFor, buildItemCatalog, findItem, AIR_STATUS, suggestCategory, lineAmount, linesTotal, remainingQty, postingSummary, stockCards, validateAir, suggestStockNo } from "../core/logic.js";
-import { saveAir, deleteAir, approveAir, returnAir, airMissingFiles, cancelAir, changeAirFund, correctAir, gsoCanEditAir, gsoEditAir } from "../data.js";
+import { saveAir, deleteAir, approveAir, returnAir, airMissingFiles, cancelAir, changeAirFund, correctAir, gsoCanEditAir, gsoEditAir, changeAirAccounts } from "../data.js";
 import { printForm, airHtml } from "../print.js";
 import { mountDms } from "../dms.js";
 import { attachmentsCard } from "./attachments.js";
@@ -260,6 +260,7 @@ export function detail(main, [id]) {
           ${a.airNo && canRenumber(a) ? `<button class="btn sm" id="renum">Change AIR No.</button>` : ""}
           ${toSubmit ? `<a class="btn sm" id="editdr" href="#/airs/${a.id}/edit">${a.status === "returned" ? "Correct" : "Edit"}</a>` : ""}
           ${!toSubmit && can("inspectAir") && gsoCanEditAir(a) ? `<a class="btn sm" id="gsoedit" href="#/airs/${a.id}/edit">Edit</a>` : ""}
+          ${can("post") && !can("inspectAir") && ["approved", "issued"].includes(a.status) && gsoCanEditAir(a) && (a.lines || []).some(l => ACCOUNTS_BY_CATEGORY[l.category]) ? `<button class="btn sm" id="acctedit">Change accounts</button>` : ""}
           ${owner && a.status === "draft" ? `<button class="btn sm danger" id="deld">Delete draft</button>` : ""}
           ${toSubmit ? `<button class="btn sm primary" id="sub" ${missing.length ? `disabled aria-describedby="drcheck"` : ""}>${a.status === "returned" ? "Resubmit to GSO" : "Submit to GSO"}</button>` : ""}
           ${can("inspectAir") && a.status === "submitted" ? `<button class="btn sm primary" id="approve">Inspect &amp; approve</button><button class="btn sm danger" id="ret">Return to End-User</button>` : ""}
@@ -302,6 +303,28 @@ export function detail(main, [id]) {
       fields: [{ name: "fund", label: "Fund", type: "select", options: FUNDS.filter(f => f.code !== a.fund).map(f => [f.code, f.name]), required: true }], confirmText: "Move" });
     if (v) busy(e.target, () => changeAirFund(a.id, v.fund), "AIR moved to the other fund.").catch(() => {});
   });
+  // Accounting: the items' accounts, within their class, before posting (carried to the documents and property records)
+  $("#acctedit", main) && ($("#acctedit", main).onclick = () => {
+    const items = (a.lines || []).filter(l => ACCOUNTS_BY_CATEGORY[l.category]);
+    const pick = l => { const rows = ACCOUNTS_BY_CATEGORY[l.category], cur = String(l.accountCode || "");
+      const list = cur && !rows.some(r => r[1] === cur) ? [["Current account", cur, accountName(cur) || "as recorded"], ...rows] : rows;
+      return `<select data-acct="${esc(l.id)}" class="w-lg" aria-label="Account of ${esc(l.description)}">${accountOpts(list, cur)}</select>`; };
+    const docs = docsOfAir(a.id).filter(d => d.status !== "cancelled");
+    const m = openModal(`<h2>Change accounts — AIR ${esc(a.airNo)}</h2>
+      <p class="muted small">Before posting, each item's account can be changed within its class.${docs.length ? ` The new account also goes to ${esc(docs.map(d => `${d.docType.toUpperCase()} ${d.number}`).join(", "))} and to the property records made from ${docs.length === 1 ? "it" : "them"}.` : ""}</p>
+      <form id="acf" class="grid"><div class="table-wrap"><table><thead><tr><th>Item</th><th>Class</th><th>Account</th></tr></thead><tbody>
+        ${items.map(l => `<tr><td><b>${esc(l.description)}</b><div class="xs muted">${qty(l.qty)} ${esc(l.unit)} · ${money(l.amount)}</div></td><td>${catBadge(l.category)}</td><td>${pick(l)}</td></tr>`).join("")}
+      </tbody></table></div>
+      <div class="form-msg err" id="acm"></div>
+      <div class="modal-actions"><button type="button" class="btn" data-x>Cancel</button><button class="btn primary" type="submit">Save accounts</button></div></form>`, { size: "wide" });
+    $("[data-x]", m).onclick = () => m.close();
+    $("#acf", m).onsubmit = e => {
+      e.preventDefault();
+      const accounts = Object.fromEntries([...m.querySelectorAll("[data-acct]")].filter(s => s.value).map(s => [s.dataset.acct, s.value]));
+      let carried = [];
+      busy(e.submitter, async () => { try { carried = await changeAirAccounts(a.id, accounts); m.close(); toast(`Accounts saved${carried.length ? ` — also on ${carried.join(", ")} and their property records` : ""}.`, "ok"); } catch (err) { $("#acm", m).textContent = err.message; throw err; } }).catch(() => {});
+    };
+  });
   $("#fixair", main) && ($("#fixair", main).onclick = () => {
     const m = openModal(`<h2>Correct AIR ${esc(a.airNo)}</h2><p class="muted small">Nothing has been issued from it and Accounting has not posted it, so its AIR date and items can still be corrected.</p>
       <form id="cxf" class="grid">
@@ -330,7 +353,7 @@ export function detail(main, [id]) {
     busy(e.target, async () => { await deleteAir(a.id); location.hash = "#/airs"; }, "Draft deleted.").catch(() => {});
   });
   $("#sub", main) && ($("#sub", main).onclick = e => busy(e.target, () => saveAir(a.id, a, true), "Delivery Report submitted to the GSO for inspection.").catch(() => {}));
-  actionBar(main, "#acts", { next: ["#sub:not([disabled])", "#approve", "a[href^='#/issue/']", "a[href^='#/posting']", "#editdr", "#gsoedit"], rare: ["#renum", "#fundair", "#fixair", "#cxair", "#deld"] });
+  actionBar(main, "#acts", { next: ["#sub:not([disabled])", "#approve", "a[href^='#/issue/']", "a[href^='#/posting']", "#editdr", "#gsoedit", "#acctedit"], rare: ["#renum", "#fundair", "#fixair", "#cxair", "#deld"] });
 }
 detail.deps = ["r:airs", "r:docs", "r:attachments"];
 

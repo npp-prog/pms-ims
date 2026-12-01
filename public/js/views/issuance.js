@@ -193,15 +193,20 @@ export function detail(main, [id]) {
   const d = docById(id);
   if (!d) { main.innerHTML = `<div class="notice warn">Document not found, or you don't have access to it.</div>`; return; }
   const t = DOC_TYPES[d.docType];
+  // its signed copy: one attached after its latest revision (a copy signed before it is of the earlier version)
+  const ms = x => x?.toMillis ? x.toMillis() : x?.seconds ? x.seconds * 1000 : Date.parse(x || "") || 0;
+  const signedAfter = () => (S.d.attachments || []).some(x => x.target?.id === d.id && /^signed/i.test(x.label || "") && (!d.revision || ms(x.at) >= ms(d.revisedAt)));
   main.innerHTML = `<div class="page-head"><div><h1>${esc(t.short)} ${esc(d.number)}</h1><p>${esc(t.label)} · ${esc(fundName(d.fund))} · ${d.fromRegistry ? `from the Inventory Registry — ${[...new Map(d.lines.map(l => [l.airId, l.airNo])).entries()].map(([id, no]) => `<a href="#/airs/${esc(id)}">AIR ${esc(no)}</a>`).join(", ")}` : d.airId ? `from <a href="#/airs/${d.airId}">AIR ${esc(d.airNo)}</a>` : d.origin === "pms" ? "brought over from PMS, where it was still pending (no AIR)" : "for items already in the register"}</p></div>
-      <div class="btn-row">${docStatusBadge(d)}</div></div>
+      <div class="btn-row">${docStatusBadge(d)}${d.revision ? `<span class="badge b-info">Revised · Rev. ${Number(d.revision)}</span>` : ""}</div></div>
+    ${d.revision && d.status !== "cancelled" ? `<div class="notice ${d.posting?.posted || signedAfter() ? "info" : "warn"}"><b>Revised (Rev. ${Number(d.revision)})</b> ${fmtDateTime(d.revisedAt)} by ${esc(d.revisedBy?.name || "")}: ${esc(d.revisedWhy || "its AIR was edited")}.
+      ${d.posting?.posted ? "" : signedAfter() ? "The signed revised copy is attached." : `<a href="#" data-printlink>Print the revised ${esc(t.short)}</a>, have it signed again and attach the signed copy below; Send to DMS sends the revised PDF (DMS keeps it as a revision of the same document).`}</div>` : ""}
     ${d.status === "cancelled" ? `<div class="notice bad"><b>Cancelled</b> ${fmtDateTime(d.cancel?.at)} by ${esc(d.cancel?.by?.name)} — ${esc(d.cancel?.reason)}</div>`
       : d.posting?.posted ? "" : (signed => nextSteps(`Next for this ${t.short}`, [
         [`Issued to ${esc(d.recipient?.name || "the recipient")}`, true],
         [`<a href="#" data-printlink>Print the ${esc(t.short)}</a> and have it signed`, signed],
         [`Attach the signed copy below`, signed],
         [`Accounting posts it (JEV)${d.docType === "ris" ? " through the RSMI" : ` — then the item${d.lines.length === 1 ? " is" : "s are"} in the ${esc(t.registry)}`}`, false]
-      ]))((S.d.attachments || []).some(x => x.target?.id === d.id && /^signed/i.test(x.label || "")))}
+      ]))(signedAfter())}
     <div class="split"><div>
       <div class="card"><div class="card-head"><h3>Items</h3><span class="small muted">Total ${money(d.total)}</span></div>
         <div class="table-wrap"><table><thead><tr><th>Description</th><th>${d.docType === "ris" ? "Stock No." : d.docType === "par" ? "Property No." : "Item No."}</th><th>Unit</th><th class="right">Qty</th><th class="right">Unit cost</th><th class="right">Amount</th><th>Account</th></tr></thead>
@@ -224,7 +229,7 @@ export function detail(main, [id]) {
           : `<p class="muted">Not yet posted by Accounting to the ${esc(t.registry)}.</p>`}
         ${can("post") && d.status !== "cancelled" ? `${d.posting?.posted ? "" : `<a class="btn sm primary" href="#/posting/doc:${esc(d.id)}">Go to posting</a>`}` : ""}</div>
       <div id="dms-status"></div>
-      <div class="btn-row" id="acts"><button class="btn primary" id="print">Print ${esc(t.short)}</button>${["par", "ics"].includes(d.docType) && d.status !== "cancelled" ? `<button class="btn" id="tags">Print ID tags</button>` : ""}${d.status !== "cancelled" ? `<button class="btn" id="dms">Send to DMS</button>` : ""}
+      <div class="btn-row" id="acts"><button class="btn primary" id="print">Print ${d.revision ? "revised " : ""}${esc(t.short)}</button>${["par", "ics"].includes(d.docType) && d.status !== "cancelled" ? `<button class="btn" id="tags">Print ID tags</button>` : ""}${d.status !== "cancelled" ? `<button class="btn" id="dms">Send to DMS</button>` : ""}
         ${canRenumber(d) ? `<button class="btn" id="renum">Change number</button>` : ""}
         ${can("issue") && d.status !== "cancelled" && !d.posting?.posted ? `<button class="btn danger" id="cancel">Cancel ${esc(t.short)}</button>` : ""}</div>
       <div id="att" style="margin-top:1rem"></div>

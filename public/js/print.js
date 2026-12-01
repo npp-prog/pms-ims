@@ -160,7 +160,11 @@ export function risHtml(d) {
       <tr><td>Date:</td><td></td><td></td><td></td><td></td></tr></table></div>`;
 }
 
-export function docHtml(d) { return d.docType === "par" ? parHtml(d) : d.docType === "ics" ? icsHtml(d) : risHtml(d); }
+export function docHtml(d) {
+  const h = d.docType === "par" ? parHtml(d) : d.docType === "ics" ? icsHtml(d) : risHtml(d);
+  // revised after an edit of its AIR: marked under the title, with the revision and its date
+  return d.revision ? h.replace(/(<div class="l3">[^<]*<\/div>)/, `$1<div style="margin-top:3px;font-size:11px;font-weight:700;letter-spacing:.08em">REVISED — Rev. ${Number(d.revision)} · ${fmtDate(d.revisedAt)}</div>`) : h;
+}
 
 export function stockCardHtml(c, fund, ledger) {
   const rows = c.moves.map(m => ledger

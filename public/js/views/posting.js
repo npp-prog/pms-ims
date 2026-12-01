@@ -1,6 +1,6 @@
 // Accounting: indicates whether each AIR's supply receipt and its PAR / ICS / RIS are posted in the registry.
 import { S, can, fundAirs, docsOfAir, registeredAssets } from "../state.js";
-import { $, $$, esc, busy, money, fmtDate, manilaToday, renderTable, openModal, confirmBox, postBadge, downloadCSV, toast } from "../ui.js";
+import { $, $$, esc, busy, money, fmtDate, manilaToday, renderTable, openModal, confirmBox, postBadge, downloadCSV, toast, amountText } from "../ui.js";
 import { fundName, DOC_TYPES } from "../core/catalog.js";
 import { postingSummary, POSTING_STATE } from "../core/logic.js";
 import { registryCandidates } from "../core/assets.js";
@@ -41,8 +41,6 @@ function queueRows() {
   }
   return rows;
 }
-/** An amount as it may be typed in the search: 67398, 67398.00, 67,398.00 or ₱67,398.00. */
-const amountText = n => { const v = Number(n); return v ? `${v} ${v.toFixed(2)} ${money(v)}` : ""; };
 /** What is written inside an AIR / PAR / ICS / RIS (or other document to post), so a search finds it: supplier, PO / invoice,
  *  purpose, people, and every item's description, specs and numbers. */
 function insideText(i) {

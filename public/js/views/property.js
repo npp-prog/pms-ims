@@ -1,7 +1,7 @@
 // Property register: PPE and semi-expendable records, their movements (PTR / ITR, PRS / RRSP, disposals)
 // and each record's property card with its depreciation.
 import { S, can, settings, fundAssets, assetById, activeUsers, inRegistry, awaitingPosting, docById, isAdmin, registryTwin, twinsByRegistryItem } from "../state.js";
-import { officeSelect, $, $$, esc, busy, toast, money, num, qty, fmtDate, fmtDateTime, manilaToday, opts, renderTable, openModal, confirmBox, downloadCSV, actionBar, nextSteps, onDateSet } from "../ui.js";
+import { officeSelect, $, $$, esc, busy, toast, money, num, qty, fmtDate, fmtDateTime, manilaToday, opts, renderTable, openModal, confirmBox, downloadCSV, actionBar, nextSteps, onDateSet, amountText } from "../ui.js";
 import { fundName, accountName, FUNDS } from "../core/catalog.js";
 import { accumAsOf, isDepreciable, periodOf, monthlyRate, TRANSFER_TYPES, DISPOSAL_MODES, checkMovement, movementDocType, impairmentAsOf, adjustedCostAsOf } from "../core/assets.js";
 import { round2, numberingFor } from "../core/logic.js";
@@ -55,7 +55,7 @@ function registry(main, itemType) {
     card: a => `<div class="mtop">${canMove && ["active", "returned"].includes(a.status) && !pending(a) ? `<input type="checkbox" data-nodirty data-sel="${esc(a.id)}" ${sel.has(a.id) ? "checked" : ""} aria-label="Select ${esc(a.propertyNo || a.description)}">` : ""}<b>${esc(a.propertyNo || "—")}</b>${pending(a) ? `<span class="badge b-warn">Not yet posted</span>` : statusBadge(a.status)}</div>
       <div class="mdesc">${esc(a.description)}</div>
       <div class="mrow"><span>${esc(a.holder?.name || "—")}<small>${esc(a.holder?.office || a.location || "")}</small></span><b>${money(a.cost)}</b></div>`, defaultSort: canMove ? 1 : 2, // Property No. (with the checkbox column) / Description, as before the PAR / ICS No. column
-    searchText: a => `${a.propertyNo} ${a.description} ${a.specs} ${a.holder?.name} ${a.holder?.office} ${a.location} ${a.source?.number}`,
+    searchText: a => `${a.propertyNo} ${a.description} ${a.specs} ${a.holder?.name} ${a.holder?.office} ${a.location} ${a.source?.number} ${amountText(a.cost)} ${amountText(a.unitCost)}${ppe ? ` ${amountText(a.cost - accum(a, runs))}` : ""}`,
     searchPlaceholder: "Property no., item, officer, office, PAR/ICS",
     filters: [
       { key: "s", label: "Status", options: [["onhand", "On hand"], ["active", "In use"], ["returned", "Returned to GSO"], ["disposed", "Disposed"], ["pending", "Recorded by GSO, not yet posted"]], value: "onhand",

@@ -23,6 +23,8 @@ export function fmtDateTime(v) {
   return d.toLocaleString("en-PH", { year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", ...MANILA });
 }
 export const money = n => "₱" + (Number(n) || 0).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** An amount as it may be typed in a search box: 67398, 67398.00, 67,398.00 or ₱67,398.00 (for searchText). */
+export const amountText = n => { const v = Number(n); return v ? `${v} ${v.toFixed(2)} ${money(v)}` : ""; };
 export const num = n => (Number(n) || 0).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export const qty = n => (Number(n) || 0).toLocaleString("en-PH", { maximumFractionDigits: 2 });
 export const manilaToday = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);

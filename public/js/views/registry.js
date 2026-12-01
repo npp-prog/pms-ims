@@ -1,7 +1,7 @@
 // Inventory Registry of supplies (consumable and for distribution): AIR receipts (and imported beginning balances) less
 // RIS issues, with each item's Stock Card and Supplies Ledger Card. Property registers are in property.js.
 import { S, can, settings, activeUsers } from "../state.js";
-import { $, $$, esc, money, num, qty, fmtDate, manilaToday, renderTable, openModal, downloadCSV, toast, busy, officeSelect, opts, onDateSet } from "../ui.js";
+import { $, $$, esc, money, num, qty, fmtDate, manilaToday, renderTable, openModal, downloadCSV, toast, busy, officeSelect, opts, onDateSet, amountText } from "../ui.js";
 import { fundName, accountName, isDistributionAccount } from "../core/catalog.js";
 import { stockCards, numberingFor, remainingQty, round2 } from "../core/logic.js";
 import { issueRisFromStock } from "../data.js";
@@ -45,7 +45,7 @@ export function stock(main) {
     <div class="btn-row end"><span class="small muted" style="align-self:center">For the items listed (filters apply):</span><button class="btn sm" id="bsc">Stock Cards</button><button class="btn sm" id="bslc">Supplies Ledger Cards</button><button class="btn sm" id="csv">CSV</button><button class="btn sm primary" id="pr">Print registry</button></div>`;
   const t = renderTable($("#t", main), {
     id: canIssue ? "stock-issue" : "stock", rows: cards, pageSize: 50, defaultSort: canIssue ? 1 : 0, // the tick box comes first when the GSO can issue
-    searchText: c => `${c.stockNo} ${c.description} ${c.accountCode} ${accountName(c.accountCode)}`,
+    searchText: c => `${c.stockNo} ${c.description} ${c.accountCode} ${accountName(c.accountCode)} ${amountText(c.balValue)} ${amountText(lastCost(c))} ${c.moves.map(m => amountText(m.unitCost)).join(" ")}${hasPer ? ` ${amountText(addedVal(c))}` : ""}`,
     searchPlaceholder: "Stock No., item, account",
     filters: [
       { key: "ty", label: "Type", options: [["cons", "Consumable"], ["dist", "For distribution"]], test: (c, v) => typeOf(c) === v },

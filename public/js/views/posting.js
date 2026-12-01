@@ -1,7 +1,7 @@
 // Accounting: indicates whether each AIR's supply receipt and its PAR / ICS / RIS are posted in the registry.
 import { S, can, fundAirs, docsOfAir, registeredAssets } from "../state.js";
-import { $, $$, esc, busy, money, fmtDate, manilaToday, renderTable, openModal, confirmBox, postBadge, downloadCSV, toast, amountText } from "../ui.js";
-import { fundName, DOC_TYPES } from "../core/catalog.js";
+import { $, $$, esc, busy, money, fmtDate, manilaToday, renderTable, openModal, confirmBox, postBadge, downloadCSV, toast, amountText, catBadge } from "../ui.js";
+import { fundName, DOC_TYPES, accountName } from "../core/catalog.js";
 import { postingSummary, POSTING_STATE } from "../core/logic.js";
 import { registryCandidates } from "../core/assets.js";
 import { setPosting, postSelected } from "../data.js";
@@ -139,6 +139,7 @@ function postRows(rows) {
         ${matchRows.map(r => `<tr><td><b>${esc(itemLabel(items[r.k]))}</b> · ${esc(r.a.description)}<div class="xs muted">${esc([r.a.propertyNo, money(r.a.cost), r.a.holder?.name].filter(Boolean).join(" · "))}</div></td>
           <td><select data-m="${esc(r.a.id)}" data-mk="${r.k}"><option value="">Add as a new item</option>${r.cands.map((c, n) => `<option value="${esc(c.asset.id)}" ${c.exact && n === 0 ? "selected" : ""}>Match: ${esc([c.asset.propertyNo || "no Property No.", c.asset.description, money(c.asset.cost), c.asset.holder?.name].filter(Boolean).join(" — "))}${c.exact ? " (same Property No.)" : ""}</option>`).join("")}</select></td></tr>`).join("")}
       </tbody></table></div>` : ""}
+    <div id="psum"></div>
     <form class="grid g2" id="pf">
       <div><label class="req">Posting date</label><input type="date" name="date" value="${manilaToday()}"></div>
       <div><label class="req">JEV / reference no.</label><input name="ref" placeholder="e.g. JEV 2026-10-0123"></div>
@@ -154,7 +155,7 @@ function postRows(rows) {
     b.disabled = !ok; if (!ok) b.checked = false; b.title = ok ? "" : "Post the AIR first (or tick it too)";
   });
   const syncMatches = () => $$("[data-m]", m).forEach(sl => { sl.disabled = !$(`[data-k="${sl.dataset.mk}"]`, m).checked; });
-  const label = () => { sync(); syncMatches(); const n = boxes().length; $("#pgo", m).textContent = n === 1 ? "Post 1 document" : `Post ${n} documents`; $("#pgo", m).disabled = !n; };
+  const label = () => { sync(); syncMatches(); $("#psum", m).innerHTML = entrySummary(boxes()); const n = boxes().length; $("#pgo", m).textContent = n === 1 ? "Post 1 document" : `Post ${n} documents`; $("#pgo", m).disabled = !n; };
   m.addEventListener("change", e => { if (e.target.matches("[data-k]")) label(); }); label();
   $("[data-x]", m).onclick = () => m.close();
   $("#pf", m).onsubmit = e => {
@@ -166,6 +167,28 @@ function postRows(rows) {
     busy(e.submitter, async () => { await postSelected(list.map(i => ({ kind: i.kind, id: i.id })), v, matches); m.close(); },
       `Posted under ${v.ref.trim()}: ${names.slice(0, 4).join(", ")}${names.length > 4 ? ` and ${names.length - 4} more` : ""}.`).catch(err => { $("#pm", m).textContent = err.message; });
   };
+}
+
+/**
+ * Summary of entry for what is ticked: the items totalled by account (as on the AIR page). An AIR counts with its items;
+ * a PAR / ICS / RIS ticked with its AIR is already in it, one without it counts with its own items.
+ */
+function entrySummary(list) {
+  const by = new Map(), add = (code, cat, amt) => { if (!code) return; const e = by.get(code) || { code, cat, n: 0, amt: 0 }; e.n++; e.amt += Number(amt) || 0; by.set(code, e); };
+  const airs = new Set(list.filter(i => i.kind === "air").map(i => i.id));
+  let other = 0;
+  for (const i of list) {
+    if (i.kind === "air") { for (const l of (S.d.airs.find(a => a.id === i.id)?.lines || []).filter(l => l.category !== "noninv")) add(l.accountCode, l.category, l.amount); }
+    else if (i.kind === "doc") { if (airs.has(i.airId)) continue; const d = S.d.docs.find(x => x.id === i.id); for (const l of d?.lines || []) add(l.accountCode, d.docType === "par" ? "ppe" : d.docType === "ics" ? "sx" : "cons", l.amount); }
+    else other++;
+  }
+  const rows = [...by.values()].sort((x, y) => x.code.localeCompare(y.code));
+  if (!rows.length) return other ? `<p class="xs muted">Disposals, repairs and RSMI are posted by their own amounts (no summary by account here).</p>` : "";
+  return `<h3 style="margin:.4rem 0 .3rem">Summary of entry</h3>
+    <div class="table-wrap" style="margin-bottom:.8rem"><table><thead><tr><th>Account</th><th>Class</th><th class="right">Items</th><th class="right">Amount</th></tr></thead><tbody>
+    ${rows.map(e => `<tr><td><b>${esc(e.code)}</b> <span class="xs muted">${esc(accountName(e.code))}</span></td><td>${catBadge(e.cat)}</td><td class="right">${e.n}</td><td class="right">${money(e.amt)}</td></tr>`).join("")}</tbody>
+    <tfoot><tr><td colspan="3" class="right">Total</td><td class="right tot">${money(rows.reduce((t, e) => t + e.amt, 0))}</td></tr></tfoot></table></div>
+    ${other ? `<p class="xs muted" style="margin-top:-.4rem">Disposals, repairs and RSMI ticked are not in this summary.</p>` : ""}`;
 }
 
 /* ---------------- Posting Status (per AIR) ---------------- */

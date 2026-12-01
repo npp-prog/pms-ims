@@ -6,7 +6,7 @@ import {
 } from "../ui.js";
 import { FUNDS, fundName, CATEGORIES, ACCOUNTS_BY_CATEGORY, accountName } from "../core/catalog.js";
 import { numberingFor, buildItemCatalog, findItem, AIR_STATUS, suggestCategory, lineAmount, linesTotal, remainingQty, postingSummary, stockCards, validateAir, suggestStockNo } from "../core/logic.js";
-import { saveAir, deleteAir, approveAir, returnAir, airMissingFiles, cancelAir, changeAirFund, correctAir } from "../data.js";
+import { saveAir, deleteAir, approveAir, returnAir, airMissingFiles, cancelAir, changeAirFund, correctAir, gsoCanEditAir, gsoEditAir } from "../data.js";
 import { printForm, airHtml } from "../print.js";
 import { mountDms } from "../dms.js";
 import { attachmentsCard } from "./attachments.js";
@@ -79,15 +79,19 @@ inspectQueue.deps = ["r:airs", "fund"];
 export function form(main, [id]) {
   const a = id ? airById(id) : null;
   if (id && !a) { main.innerHTML = `<div class="notice warn">Delivery Report not found.</div>`; return; }
-  if (a && (a.endUserUid !== S.user.uid || !["draft", "returned"].includes(a.status))) { location.hash = `#/airs/${id}`; return; }
+  // the End-User edits a draft or a returned report; the GSO edits the whole AIR while it is with the GSO
+  const gso = !!a && !(a.endUserUid === S.user.uid && ["draft", "returned"].includes(a.status)) && can("inspectAir") && gsoCanEditAir(a);
+  const fixed = gso && a.status === "approved"; // approved: its items are changed, not added or removed
+  if (a && !gso && (a.endUserUid !== S.user.uid || !["draft", "returned"].includes(a.status))) { location.hash = `#/airs/${id}`; return; }
   const th = settings().thresholds;
   let lines = a ? a.lines.map(l => ({ ...l })) : [{ id: uid(), kind: "equipment", unit: "unit", qty: 1 }];
-  const missing = a ? airMissingFiles(a.id) : ["photo", "invoice"];
-  main.innerHTML = `<div class="page-head"><div><h1>${a ? "Edit Delivery Report" : "New Delivery Report"}</h1></div></div>
+  const missing = gso ? [] : a ? airMissingFiles(a.id) : ["photo", "invoice"];
+  main.innerHTML = `<div class="page-head"><div><h1>${gso ? (a.airNo ? `Edit AIR ${esc(a.airNo)}` : "Edit Delivery Report") : a ? "Edit Delivery Report" : "New Delivery Report"}</h1></div></div>
+    ${gso ? `<div class="notice info">You are editing ${a.airNo ? "this AIR" : "this Delivery Report"} as the GSO: every entry can be corrected${fixed ? ". It is approved, so its items keep their classes and cannot be added or removed" : ""}. Its status${a.airNo ? ", AIR No." : ""} and fund stay as they are.</div>` : ""}
     ${a?.status === "returned" && a.gsoRemarks ? `<div class="notice bad"><b>Returned by the GSO:</b> ${esc(a.gsoRemarks)}</div>` : ""}
     <form id="af" class="card" novalidate>
       <div class="grid g4">
-        <div><label class="req">Fund</label><select name="fund" ${a?.airNo ? "disabled title=\"The AIR number already belongs to this fund\"" : ""}>${opts(FUNDS.map(f => [f.code, f.name]), a?.fund || S.fund)}</select></div>
+        <div><label class="req">Fund</label><select name="fund" ${a?.airNo || gso ? `disabled title="${gso && !a.airNo ? "The GSO sets the fund at inspection" : "The AIR number already belongs to this fund"}"` : ""}>${opts(FUNDS.map(f => [f.code, f.name]), a?.fund || S.fund)}</select></div>
         <div><label class="req">Delivery date</label><input type="date" name="date" value="${esc(a?.date || manilaToday())}"></div>
         <div class="span2"><label class="req">Requisitioning office / department</label>${officeSelect("office", a?.office ?? S.account?.office ?? "", settings().offices)}</div>
         <div class="span2"><label class="req">Supplier</label><input name="supplier" value="${esc(a?.supplier || "")}"></div>
@@ -102,16 +106,16 @@ export function form(main, [id]) {
       <p class="xs muted" style="margin-top:-.3rem">Choose <b>Equipment / furniture</b> for property (unit cost ₱${num(th.capitalization)} and up becomes PPE with a PAR; below that, Semi-Expendable with an ICS) or <b>Supplies</b> for consumable / distributable items (issued with a RIS). The GSO confirms the classification.</p>
       <div class="table-wrap"><table class="lines"><thead><tr><th>Type</th><th>Description</th><th>Item No.</th><th>Specifications</th><th>Unit</th><th class="right">Qty</th><th class="right">Unit cost</th><th class="right">Amount</th><th>Becomes</th><th></th></tr></thead><tbody id="lb"></tbody>
         <tfoot><tr><td colspan="7" class="right">Total</td><td class="tot" id="ltot"></td><td colspan="2"></td></tr></tfoot></table></div>
-      <button type="button" class="btn sm" id="add" style="margin-top:.6rem">+ Add item</button>
+      ${fixed ? "" : `<button type="button" class="btn sm" id="add" style="margin-top:.6rem">+ Add item</button>`}
       <div class="form-msg err" id="msg"></div>
       ${missing.length ? `<div class="notice warn" style="margin-top:.8rem">No ${missing.join(" or ")} attached yet. Save the Delivery Report, attach the photo and the invoice on its page, then submit it to the GSO.</div>` : ""}
-      <div class="modal-actions">
+      ${gso ? `<div class="modal-actions"><a class="btn" href="#/airs/${esc(a.id)}">Cancel</a><button type="submit" class="btn primary">Save changes</button></div>` : `<div class="modal-actions">
         ${a?.status === "draft" ? `<button type="button" class="btn danger" id="del">Delete draft</button>` : ""}
         <a class="btn" href="#/airs">Cancel</a>
         ${missing.length ? `<button type="button" class="btn primary" id="draft">Save and attach the photo &amp; invoice</button>`
           : `<button type="button" class="btn" id="draft">Save as draft</button>
         <button type="submit" class="btn primary">${a?.status === "returned" ? "Resubmit to GSO" : "Submit to GSO"}</button>`}
-      </div>
+      </div>`}
     </form>`;
   // items already accepted before: typing a known description fills its Item No. (and unit / type when empty)
   let catalog = null, catSrc = null;
@@ -146,7 +150,7 @@ export function form(main, [id]) {
   const lb = $("#lb", main);
   const draw = () => {
     lb.innerHTML = lines.map((l, i) => `<tr data-i="${i}">
-      <td><select data-k="kind" class="w-sm">${opts([["equipment", "Equipment"], ["supplies", "Supplies"], ["services", "Services / Labor"]], l.kind)}</select></td>
+      <td><select data-k="kind" class="w-sm" ${fixed ? "disabled" : ""}>${opts([["equipment", "Equipment"], ["supplies", "Supplies"], ["services", "Services / Labor"]], l.kind)}</select></td>
       <td><input data-k="description" class="w-lg" list="itemlist" autocomplete="off" value="${esc(l.description || "")}" placeholder="What was delivered"><div class="xs muted" data-hint>${l.autoNo ? "Item No. from earlier deliveries" : ""}</div></td>
       <td><input data-k="stockNo" class="w-sm" list="itemnos" autocomplete="off" value="${esc(l.stockNo || "")}" placeholder="auto"></td>
       <td><textarea data-k="specs" class="w-md" placeholder="Brand, model, serial…">${esc(l.specs || "")}</textarea></td>
@@ -154,8 +158,8 @@ export function form(main, [id]) {
       <td><input data-k="qty" type="number" min="0" step="any" class="w-xs" value="${esc(l.qty ?? "")}"></td>
       <td><input data-k="unitCost" type="number" min="0" step="0.01" class="w-sm" value="${Number(l.unitCost) ? esc(l.unitCost) : ""}"></td>
       <td class="tot" data-amt>${num(lineAmount(l))}</td>
-      <td data-cat>${l.kind === "equipment" && !(Number(l.unitCost) > 0) ? `<span class="muted">—</span>` : catBadge(suggestCategory(l.kind, l.unitCost, th))}</td>
-      <td><button type="button" class="btn sm ghost" data-rm title="Remove">✕</button></td></tr>`).join("");
+      <td data-cat>${fixed && l.category ? catBadge(l.category) : l.kind === "equipment" && !(Number(l.unitCost) > 0) ? `<span class="muted">—</span>` : catBadge(suggestCategory(l.kind, l.unitCost, th))}</td>
+      <td>${fixed ? "" : `<button type="button" class="btn sm ghost" data-rm title="Remove">✕</button>`}</td></tr>`).join("");
     $("#ltot", main).textContent = money(linesTotal(lines));
   };
   draw();
@@ -167,31 +171,31 @@ export function form(main, [id]) {
     if (k === "description") { l.unitTouched = false; l.kindTouched = false; } // a different item: its own unit and type
     if (k === "description" || k === "stockNo") fillFromCatalog(l, tr, k);
     $("[data-amt]", tr).textContent = num(lineAmount(l));
-    $("[data-cat]", tr).innerHTML = l.kind === "equipment" && !(Number(l.unitCost) > 0) ? `<span class="muted">—</span>` : catBadge(suggestCategory(l.kind, l.unitCost, th));
+    if (!(fixed && l.category)) $("[data-cat]", tr).innerHTML = l.kind === "equipment" && !(Number(l.unitCost) > 0) ? `<span class="muted">—</span>` : catBadge(suggestCategory(l.kind, l.unitCost, th));
     $("#ltot", main).textContent = money(linesTotal(lines));
   });
   lb.addEventListener("click", e => { if (!e.target.closest("[data-rm]")) return; lines.splice(+e.target.closest("tr").dataset.i, 1); if (!lines.length) lines.push({ id: uid(), kind: "equipment", qty: 1 }); draw(); });
-  $("#add", main).onclick = () => { lines.push({ id: uid(), kind: lines.at(-1)?.kind || "equipment", unit: lines.at(-1)?.unit || "", qty: 1 }); draw(); };
-  const collect = () => ({ ...Object.fromEntries(new FormData($("#af", main)).entries()), ...(a?.airNo ? { fund: a.fund } : {}), lines: lines.filter(l => String(l.description || "").trim() || Number(l.unitCost)) });
+  $("#add", main) && ($("#add", main).onclick = () => { lines.push({ id: uid(), kind: lines.at(-1)?.kind || "equipment", unit: lines.at(-1)?.unit || "", qty: 1 }); draw(); });
+  const collect = () => ({ ...Object.fromEntries(new FormData($("#af", main)).entries()), ...(a?.airNo || gso ? { fund: a.fund } : {}), lines: lines.filter(l => String(l.description || "").trim() || Number(l.unitCost)) });
   const save = (btn, submit) => {
     const data = collect();
     const msg = $("#msg", main);
     msg.textContent = ""; msg.setAttribute("role", "alert");
     // every problem at once, listed under the form (it stays until the form is saved)
     const show = errs => { msg.innerHTML = errs.length === 1 ? esc(errs[0]) : `<b>Please fix these ${errs.length} things:</b><ul>${errs.map(x => `<li>${esc(x)}</li>`).join("")}</ul>`; msg.scrollIntoView({ block: "center", behavior: "smooth" }); };
-    const errs = submit ? validateAir({ ...data, lines: data.lines.map(l => ({ ...l, qty: Number(l.qty), unitCost: l.unitCost === "" ? "" : Number(l.unitCost) })) })
+    const errs = submit || gso ? validateAir({ ...data, lines: data.lines.map(l => ({ ...l, qty: Number(l.qty), unitCost: l.unitCost === "" ? "" : Number(l.unitCost) })) })
       : [!String(data.supplier || "").trim() && "Enter the supplier.", !data.lines.some(l => String(l.description || "").trim()) && "Add at least one item (its description)."].filter(Boolean);
     if (errs.length) return show(errs);
     busy(btn, async () => {
       try {
-        const newId = await saveAir(a?.id, data, submit);
-        clean(); toast(submit ? "Delivery Report submitted to the GSO for inspection." : "Draft saved.", "ok");
+        const newId = gso ? (await gsoEditAir(a.id, data), a.id) : await saveAir(a?.id, data, submit);
+        clean(); toast(gso ? "Changes saved." : submit ? "Delivery Report submitted to the GSO for inspection." : "Draft saved.", "ok");
         location.hash = `#/airs/${newId}`;
       } catch (e) { show([e.message]); throw e; }
     }).catch(() => {});
   };
-  $("#af", main).onsubmit = e => { e.preventDefault(); if (missing.length) return save($("#draft", main), false); save(e.submitter || $("[type=submit]", main), true); };
-  $("#draft", main).onclick = e => save(e.target, false);
+  $("#af", main).onsubmit = e => { e.preventDefault(); if (gso) return save(e.submitter || $("[type=submit]", main), false); if (missing.length) return save($("#draft", main), false); save(e.submitter || $("[type=submit]", main), true); };
+  $("#draft", main) && ($("#draft", main).onclick = e => save(e.target, false));
   $("#del", main) && ($("#del", main).onclick = async e => {
     if (!(await confirmBox({ title: "Delete this draft Delivery Report?", body: "This cannot be undone.", confirmText: "Delete", danger: true }))) return;
     busy(e.target, async () => { await deleteAir(a.id); clean(); location.hash = "#/airs"; }, "Draft deleted.").catch(() => {});
@@ -249,6 +253,7 @@ export function detail(main, [id]) {
           ${a.airNo ? `<button class="btn sm" id="print">Print AIR</button><button class="btn sm primary" id="dms">Send to DMS</button>` : ""}${a.ccarId ? `<a class="btn sm" href="#/car/${esc(a.ccarId)}">Open CAR ${esc(a.ccarNo)}</a>` : ""}
           ${a.airNo && canRenumber(a) ? `<button class="btn sm" id="renum">Change AIR No.</button>` : ""}
           ${toSubmit ? `<a class="btn sm" id="editdr" href="#/airs/${a.id}/edit">${a.status === "returned" ? "Correct" : "Edit"}</a>` : ""}
+          ${!toSubmit && can("inspectAir") && gsoCanEditAir(a) ? `<a class="btn sm" id="gsoedit" href="#/airs/${a.id}/edit">Edit</a>` : ""}
           ${owner && a.status === "draft" ? `<button class="btn sm danger" id="deld">Delete draft</button>` : ""}
           ${toSubmit ? `<button class="btn sm primary" id="sub" ${missing.length ? `disabled aria-describedby="drcheck"` : ""}>${a.status === "returned" ? "Resubmit to GSO" : "Submit to GSO"}</button>` : ""}
           ${can("inspectAir") && a.status === "submitted" ? `<button class="btn sm primary" id="approve">Inspect &amp; approve</button><button class="btn sm danger" id="ret">Return to End-User</button>` : ""}
@@ -319,7 +324,7 @@ export function detail(main, [id]) {
     busy(e.target, async () => { await deleteAir(a.id); location.hash = "#/airs"; }, "Draft deleted.").catch(() => {});
   });
   $("#sub", main) && ($("#sub", main).onclick = e => busy(e.target, () => saveAir(a.id, a, true), "Delivery Report submitted to the GSO for inspection.").catch(() => {}));
-  actionBar(main, "#acts", { next: ["#sub:not([disabled])", "#approve", "a[href^='#/issue/']", "a[href^='#/posting']", "#editdr"], rare: ["#renum", "#fundair", "#fixair", "#cxair", "#deld"] });
+  actionBar(main, "#acts", { next: ["#sub:not([disabled])", "#approve", "a[href^='#/issue/']", "a[href^='#/posting']", "#editdr", "#gsoedit"], rare: ["#renum", "#fundair", "#fixair", "#cxair", "#deld"] });
 }
 detail.deps = ["r:airs", "r:docs", "r:attachments"];
 

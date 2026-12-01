@@ -118,6 +118,33 @@ export function saveAir(id, form, submit) {
 }
 export const deleteAir = id => wrap(() => deleteDoc(doc(db, "airs", id)));
 
+/**
+ * The GSO edits the whole AIR (the End-User's entries too) while it is with the GSO: submitted for inspection, or approved
+ * with nothing issued from it and not posted. Its status, number and fund stay; an approved AIR keeps its items' classes
+ * (items are changed, not added or removed: add or remove them before approving).
+ */
+export const gsoCanEditAir = a => !!a && (a.status === "submitted"
+  || (a.status === "approved" && !a.posting?.posted && !S.d.docs.some(d => (d.airId === a.id || (d.sources || []).includes(a.id)) && d.status !== "cancelled")));
+export function gsoEditAir(id, form) {
+  return wrap(async () => {
+    const f = airFields(form);
+    await runTransaction(db, async tx => {
+      const ref = doc(db, "airs", id), snap = await tx.get(ref), old = snap.data();
+      if (!old) throw fail("This AIR no longer exists.");
+      if (!gsoCanEditAir({ ...old, id })) throw fail(old.posting?.posted ? "Accounting has posted this AIR. Ask Accounting to unpost it first." : "Something has been issued from this AIR: cancel those documents first, or use Correct AIR.");
+      let lines = f.lines;
+      if (old.status === "approved") {
+        if (lines.length !== old.lines.length || lines.some(l => !old.lines.find(o => o.id === l.id))) throw fail("An approved AIR keeps its items: change them, but do not add or remove any.");
+        lines = old.lines.map(o => { const l = lines.find(x => x.id === o.id); return { ...o, description: l.description, specs: l.specs, unit: l.unit, qty: l.qty, unitCost: l.unitCost, amount: l.amount, stockNo: l.stockNo || o.stockNo || "", issuedQty: 0 }; });
+      }
+      const errs = validateAir({ ...f, lines }); if (errs.length) throw fail(errs[0]);
+      tx.update(ref, { date: f.date, office: f.office, supplier: f.supplier, poNo: f.poNo, poDate: f.poDate, invNo: f.invNo, invDate: f.invDate, purpose: f.purpose,
+        lines, total: linesTotal(lines), history: [...(old.history || []), stamp("Edited by the GSO")], updatedAt: serverTimestamp() });
+    });
+    audit("air_gso_edit", "air", id, {});
+  });
+}
+
 /* ---------------- AIR (GSO inspection) ---------------- */
 export function returnAir(id, remarks) {
   return wrap(async () => {

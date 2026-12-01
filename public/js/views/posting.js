@@ -41,6 +41,8 @@ function queueRows() {
   }
   return rows;
 }
+/** An amount as it may be typed in the search: 67398, 67398.00, 67,398.00 or ₱67,398.00. */
+const amountText = n => { const v = Number(n); return v ? `${v} ${v.toFixed(2)} ${money(v)}` : ""; };
 /** What is written inside an AIR / PAR / ICS / RIS (or other document to post), so a search finds it: supplier, PO / invoice,
  *  purpose, people, and every item's description, specs and numbers. */
 function insideText(i) {
@@ -48,7 +50,7 @@ function insideText(i) {
   const d = src.find(x => x.id === i.id); if (!d) return "";
   const who = o => o ? [o.name, o.position, o.office].filter(Boolean).join(" ") : "";
   return [d.supplier, d.poNo, d.invNo, d.purpose, d.airNo, d.number, d.jobOrderNo, d.endUserName, d.endUser, who(d.recipient), who(d.issuedBy), who(d.from), who(d.to), d.remarks,
-    ...(d.lines || []).map(l => [l.description, l.specs, l.propertyNo, l.stockNo, l.unit].filter(Boolean).join(" ")),
+    ...(d.lines || []).map(l => [l.description, l.specs, l.propertyNo, l.stockNo, l.unit, amountText(l.amount), amountText(l.unitCost)].filter(Boolean).join(" ")),
     ...(d.parts || []).map(l => l.description)].filter(Boolean).join(" ");
 }
 const chip = i => `<span class="badge ${i.kind === "air" ? "b-gold" : "b-warn"}">${esc(i.kind === "air" ? "AIR" : `${i.label} ${i.number}`)}</span>`;
@@ -72,7 +74,7 @@ export function queue(main, params = []) {
   const sel = new Set();
   const t = renderTable($("#t", main), {
     id: "posting", rows, pageSize: 50, defaultSort: 1,
-    searchText: r => `${r.title} ${r.office} ${r.recipient || ""} ${r.items.map(i => `${i.number} ${insideText(i)}`).join(" ")}`,
+    searchText: r => `${r.title} ${r.office} ${r.recipient || ""} ${amountText(r.amount)} ${r.items.map(i => `${i.number} ${amountText(i.amount)} ${insideText(i)}`).join(" ")}`,
     filters: [{ key: "reg", label: "Registry", options: [["all", "Items already in the registry"], ["some", "Some items already in the registry"], ["none", "Not in the registry"]], test: (r, v) => inReg.get(r.key) === v },
       { key: "k", label: "Type", options: [["air", "AIRs and their documents"], ...(rows.some(r => !r.airId && r.items[0].kind === "doc") ? [["register", "PAR / ICS without an AIR (from PMS)"]] : []), ["movement", "Disposal / donation"], ["repair", "Repairs"], ["rsmi", "RSMI (supplies issued)"]],
       test: (r, v) => v === "air" ? !!r.airId : ["movement", "repair", "rsmi"].includes(v) ? r.items[0].kind === v : !r.airId && r.items[0].kind === "doc" }],
@@ -176,7 +178,7 @@ export function status(main) {
     <button class="btn" id="csv">Download CSV</button></div><div class="card" id="t"></div>`;
   const t = renderTable($("#t", main), {
     id: "posted", rows, pageSize: 30, defaultSort: 0, defaultDir: -1,
-    searchText: r => `${r.a.airNo} ${r.a.office} ${r.a.supplier} ${insideText({ kind: "air", id: r.a.id })} ${docsOfAir(r.a.id).map(d => `${d.number} ${insideText({ kind: "doc", id: d.id })}`).join(" ")}`,
+    searchText: r => `${r.a.airNo} ${r.a.office} ${r.a.supplier} ${amountText(r.a.total)} ${insideText({ kind: "air", id: r.a.id })} ${docsOfAir(r.a.id).map(d => `${d.number} ${amountText(d.total)} ${insideText({ kind: "doc", id: d.id })}`).join(" ")}`,
     filters: [{ key: "s", label: "Posting", options: Object.entries(POSTING_STATE).filter(([k]) => k !== "none"), test: (r, v) => r.s.state === v }],
     columns: [
       { label: "AIR No.", render: r => `<b>${esc(r.a.airNo)}</b><div class="xs muted">${fmtDate(r.a.date)}</div>`, sort: r => r.a.airNo },

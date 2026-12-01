@@ -109,6 +109,17 @@ test("a submitted or returned AIR keeps its number and fund", async () => {
   await assertSucceeds(updateDoc(doc(d, "airs/A_RET"), { supplier: "Fixed", status: "submitted" }));
 });
 
+test("the GSO edits the whole AIR while it is with the GSO; status, number and fund stay", async () => {
+  const g = ctx("gso"), e = ctx("eu"), acc = ctx("acc");
+  await assertSucceeds(updateDoc(doc(g, "airs/A_SUB"), { supplier: "Corrected supplier", poNo: "PO-9", total: 1 }), "GSO edits a submitted AIR");
+  await assertSucceeds(updateDoc(doc(g, "airs/A_APPR"), { invNo: "SI-9", office: "Municipal Health Office" }), "GSO edits an approved AIR");
+  await assertFails(updateDoc(doc(g, "airs/A_SUB"), { supplier: "X", fund: "SEF" }), "not its fund in the same save");
+  await assertFails(updateDoc(doc(g, "airs/A_APPR"), { supplier: "X", airNo: "2026-10-0099" }), "not its number");
+  await assertFails(updateDoc(doc(g, "airs/A_DRAFT"), { supplier: "X" }), "not an End-User's draft");
+  await assertFails(updateDoc(doc(e, "airs/A_SUB"), { supplier: "X" }), "the End-User cannot once submitted");
+  await assertFails(updateDoc(doc(acc, "airs/A_SUB"), { supplier: "X" }), "Accounting cannot");
+});
+
 test("only the GSO (or admins) inspect, approve or return", async () => {
   await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), "airs/A_NEW"), baseAir({ airNo: "" })));
   const insp = { status: "approved", inspection: { inspectedOk: true }, acceptance: { status: "complete" } };
@@ -144,7 +155,7 @@ test("GSO issues documents only from approved AIRs, in the same fund and for the
     tx.set(doc(g, "issuances/N8"), baseDoc({ docType: "ris", number: "2026-10-0005" }));
     tx.update(ref, { lines: a.lines.map(l => l.id === "L2" ? { ...l, issuedQty: 10 } : l), status: "approved", history: [] });
   }));
-  await assertFails(updateDoc(doc(g, "airs/A_APPR"), { supplier: "x" }));
+  await assertFails(updateDoc(doc(g, "airs/A_APPR"), { supplier: "x" }), "posted: the GSO no longer edits it");
 });
 
 test("cancellation only before posting; accounting posts and unposts", async () => {
@@ -770,7 +781,7 @@ test("feedback 11-7: numbers of cancelled documents, fund moves with documents, 
 
 test("rename office: administrators change only the office name on users and records", async () => {
   await env.withSecurityRulesDisabled(async c => { const d = c.firestore();
-    await setDoc(doc(d, "airs/RO1"), baseAir({ status: "approved", airNo: "2026-11-0901", office: "Office of the Municipal Accountant" }));
+    await setDoc(doc(d, "airs/RO1"), baseAir({ status: "issued", airNo: "2026-11-0901", office: "Office of the Municipal Accountant" }));
     await setDoc(doc(d, "assets/RO2"), asset({ holder: { name: "Juan", position: "Clerk", office: "Office of the Municipal Accountant" }, location: "Office of the Municipal Accountant" }));
     await setDoc(doc(d, "movements/RO3"), { docType: "itr", number: "2026-11-0901", fund: "GF", status: "done", from: { name: "A", office: "Office of the Municipal Accountant" }, to: { name: "B", office: "GSO" } }); });
   const a = ctx("ad"), NEW = "Municipal Accounting Office";

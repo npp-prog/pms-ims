@@ -205,6 +205,11 @@ service cloud.firestore {
           // its non-inventoriable items go to a CCAR made in the same transaction
           && (request.resource.data.get('ccarId', '') == ''
             || getAfter(/databases/$(database)/documents/ccars/$(request.resource.data.ccarId)).data.fromAirId == id))
+        // GSO edits the whole AIR while it is with the GSO (for inspection, or approved): status, number and fund unchanged
+        // (cheapest test first: the status, so other saves don't pay for it)
+        || (resource.data.status in ['submitted', 'approved'] && request.resource.data.status == resource.data.status
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['date', 'office', 'supplier', 'poNo', 'poDate', 'invNo', 'invDate', 'purpose', 'lines', 'total', 'history', 'updatedAt'])
+          && !resource.data.get('posting', {}).get('posted', false) && issuer())
         // GSO issues or cancels documents: issued quantities and the resulting status
         || (issuer() && resource.data.status in ['approved', 'issued']
           && request.resource.data.status in ['approved', 'issued']

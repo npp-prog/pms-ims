@@ -4,7 +4,7 @@ import { $, esc, busy, toast, money, num, fmtDate, fmtDateTime, manilaToday, con
 import { fundName, accountName, CATEGORIES } from "../core/catalog.js";
 import { depreciationFor, lastPosted, checkPostPeriod, addMonths, periodOf, periodEnd, parseTrialBalance, reconcile, isPeriod, costGate } from "../core/assets.js";
 import { stockCards, round2 } from "../core/logic.js";
-import { postDepreciation, unpostDepreciation, saveTrialBalance } from "../data.js";
+import { postDepreciation, unpostDepreciation, saveTrialBalance, changeBaselineMonth } from "../data.js";
 import { printForm, depreciationJevHtml, tableReportHtml } from "../print.js";
 import { mountDms } from "../dms.js";
 
@@ -43,8 +43,18 @@ export function depreciation(main) {
     <details class="card"><summary><b>Items (${preview.rows.length})</b> — show each record's depreciation</summary><div class="table-wrap" style="margin-top:.8rem"><table><thead><tr><th>Property No.</th><th>Description</th><th>Account</th><th class="right">Depreciation</th></tr></thead>
       <tbody>${preview.rows.map(r => `<tr class="click" onclick="location.hash='#/assets/${esc(r.id)}'"><td>${esc(r.propertyNo || "—")}</td><td>${esc(r.description)}</td><td>${esc(r.accountCode)}</td><td class="right">${num(r.amount)}</td></tr>`).join("")}</tbody></table></div></details>
     <div class="card"><h3>Posted periods</h3><div class="table-wrap"><table><thead><tr><th>Period</th><th>JEV No.</th><th class="right">Items</th><th class="right">Total</th><th>Posted</th></tr></thead>
-      <tbody>${[...runs].sort((a, b) => b.period.localeCompare(a.period)).map(r => `<tr><td>${esc(r.period)}</td><td>${esc(r.jevNo)}</td><td class="right">${r.count || 0}</td><td class="right">${money(r.total)}</td><td class="small">${fmtDateTime(r.postedAt)} · ${esc(r.postedBy?.name)}</td></tr>`).join("") || `<tr><td colspan="5" class="empty">No depreciation posted in this fund yet.</td></tr>`}</tbody></table></div></div>`;
+      <tbody>${[...runs].sort((a, b) => b.period.localeCompare(a.period)).map(r => `<tr><td>${esc(r.period)}</td><td>${esc(r.jevNo)}</td><td class="right">${r.count || 0}</td><td class="right">${money(r.total)}</td><td class="small">${fmtDateTime(r.postedAt)} · ${esc(r.postedBy?.name)}</td></tr>`).join("") || `<tr><td colspan="5" class="empty">No depreciation posted in this fund yet.</td></tr>`}</tbody></table></div></div>
+    ${baselineCard()}`;
   $("#per", main).onchange = e => { st.dep = e.target.value; depreciation(main); };
+  $("#bmf", main) && ($("#bmf", main).onsubmit = async e => {
+    e.preventDefault();
+    const from = e.target.from.value, to = e.target.to.value, n = baselineMonths().find(x => x[0] === from)?.[1] || 0;
+    if (!(await confirmBox({ title: `Change ${from} to ${to}?`, body: `The ${n} PPE item${n === 1 ? "" : "s"} of ${esc(fundName(S.fund))} whose opening accumulated depreciation is as of ${esc(from)} will have it as of ${esc(to)}; the amounts stay. Depreciation then continues from ${esc(addMonths(to, 1))}.`, confirmText: "Change the month" }))) return;
+    busy(e.submitter, async () => {
+      const r = await changeBaselineMonth(S.fund, from, to);
+      toast(`${r.changed} item${r.changed === 1 ? "" : "s"} now as of ${to}.${r.left ? ` ${r.left} with depreciation posted ${r.left === 1 ? "was" : "were"} left as ${r.left === 1 ? "it was" : "they were"}.` : ""}`, "ok");
+    }).catch(() => {});
+  });
   $("#jev", main).onclick = () => printForm(depreciationJevHtml(S.fund, period, preview, posted?.jevNo));
   // Send to DMS (js/dms.js): the JEV of a posted period goes to DMS for the sender's office
   posted && mountDms($("#dms", main), $("#dms-status", main), {
@@ -73,6 +83,25 @@ export function depreciation(main) {
   });
 }
 depreciation.deps = ["r:depr", "r:assets", "r:docs", "r:tb", "r:cip", "fund"];
+
+/** The months the imported opening accumulated depreciation is as of, with how many PPE items of the fund have each. */
+function baselineMonths() {
+  const by = new Map();
+  for (const a of S.d.assets) if (a.fund === S.fund && a.itemType === "ppe" && a.status !== "cancelled" && a.depBaseline?.period) by.set(a.depBaseline.period, (by.get(a.depBaseline.period) || 0) + 1);
+  return [...by.entries()].sort((x, y) => y[0].localeCompare(x[0]));
+}
+/** Administrators: correct the month of the opening accumulated depreciation brought over from PMS, for the whole fund. */
+function baselineCard() {
+  if (!isAdmin()) return "";
+  const months = baselineMonths(); if (!months.length) return "";
+  const top = months[0][0];
+  return `<div class="card"><h3>Opening accumulated depreciation (from PMS)</h3>
+    <p class="small muted">${months.map(([p, n]) => `<b>${n}</b> PPE item${n === 1 ? "" : "s"} as of <b>${esc(p)}</b>`).join(" · ")}. Depreciation in PIMS starts the month after. If the month entered at import was wrong, change it here for the whole fund; the amounts stay as imported.</p>
+    <form class="btn-row" id="bmf" data-nodirty style="align-items:flex-end">
+      <div><label for="bm-from">Change items as of</label><select id="bm-from" name="from">${months.map(([p]) => `<option value="${esc(p)}"${p === top ? " selected" : ""}>${esc(p)}</option>`).join("")}</select></div>
+      <div><label for="bm-to">to</label><input type="month" id="bm-to" name="to" value="${esc(addMonths(top, -1))}"></div>
+      <button class="btn" type="submit">Change the month</button></form></div>`;
+}
 
 /* ---------------- Trial Balance reconciliation ---------------- */
 export function reconciliation(main) {

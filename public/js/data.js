@@ -1364,6 +1364,34 @@ export function editMovementDetails(id, f) {
 
 /* ---------------- depreciation and Trial Balance ---------------- */
 /** override: { reason } when an administrator posts although the prior month's Trial Balance doesn't tie out. */
+/**
+ * Administrators: the month the imported opening accumulated depreciation is as of, changed for every PPE item of a fund
+ * that has it as `from` (e.g. entered as October at import when PMS was depreciated only to September). The amounts stay.
+ * Refused while a depreciation period after `to` is posted in the fund (unpost it first); items with posted
+ * depreciation are left as they are. Returns how many changed and how many were left.
+ */
+export function changeBaselineMonth(fund, from, to) {
+  return wrap(async () => {
+    if (!isPeriod(from) || !isPeriod(to)) throw fail("Choose both months.");
+    if (from === to) throw fail("Choose a different month.");
+    const runs = S.d.depr.filter(r => r.fund === fund);
+    const after = runs.map(r => r.period).filter(p => p > to).sort();
+    if (after.length) throw fail(`Depreciation for ${after.join(", ")} is posted in this fund. Unpost ${after.length === 1 ? "it" : "them, latest first,"} on this page, then change the month.`);
+    const items = S.d.assets.filter(a => a.fund === fund && a.itemType === "ppe" && a.depBaseline?.period === from);
+    const free = items.filter(a => !hasPostedDepreciation(a, runs));
+    if (!free.length) throw fail(`No PPE item in this fund has its opening accumulated depreciation as of ${from}${items.length ? " without depreciation posted" : ""}.`);
+    const note = `Opening accumulated depreciation now as of ${to} (was ${from})`;
+    for (let i = 0; i < free.length; i += 400) {
+      const b = writeBatch(db);
+      for (const a of free.slice(i, i + 400))
+        b.update(doc(db, "assets", a.id), { depBaseline: { ...a.depBaseline, period: to }, history: [...(a.history || []), stamp(note, "changed for the whole fund by an administrator")], updatedAt: serverTimestamp() });
+      await b.commit();
+    }
+    audit("baseline_month", "assets", fund, { from, to, count: free.length });
+    return { changed: free.length, left: items.length - free.length };
+  });
+}
+
 export function postDepreciation(fund, period, jevNo, preview, override = null) {
   return wrap(async () => {
     if (!String(jevNo || "").trim()) throw fail("Enter the JEV number.");

@@ -1195,3 +1195,11 @@ a.lm-item:hover { background: #f3f8f9; }
 
 /* GSO's AIR edit: an inspected item's account, under its description */
 #lb .acct-pick { width: 100%; min-width: 220px; }
+
+/* item page: Linked documents (AIR, PAR / ICS / RIS with their JEV, transfers, CIP) */
+.linked-docs { list-style: none; margin: 0; padding: 0; }
+.linked-docs li { display: flex; gap: .75rem; padding: .55rem 0; border-top: 1px solid var(--line, #e5e7eb); }
+.linked-docs li:first-child { border-top: 0; padding-top: 0; }
+.linked-docs .ld-type { flex: 0 0 2.6rem; font-size: .72rem; font-weight: 700; letter-spacing: .06em; color: var(--muted, #6b7280); padding-top: .15rem; }
+.linked-docs .ld-body { min-width: 0; overflow-wrap: anywhere; }
+.linked-docs .ld-post { margin-top: .2rem; }

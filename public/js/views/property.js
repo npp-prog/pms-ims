@@ -209,6 +209,7 @@ export function detail(main, [id]) {
         ${g && COMPONENTS[g] && a.components ? COMPONENTS[g].filter(([k]) => a.components[k] != null).map(([k, l]) => `<dt>${esc(l)}</dt><dd>${money(a.components[k])}</dd>`).join("") : ""}
         ${a.disposal ? `<dt>Disposal</dt><dd>${esc(a.disposal.reason)}${a.disposal.date ? ` · ${fmtDate(a.disposal.date)}` : ""}${a.disposal.ref ? ` · ${esc(a.disposal.ref)}` : ""}</dd>` : ""}
       </dl></div>
+      ${linkedDocsCard(a)}
     </div></div>`;
   const docIds = [...new Set([["par", "ics"].includes(a.source?.kind) ? a.source.docId : "", a.parIcs?.docId].filter(Boolean))];
   const moves = S.d.movements.filter(x => (x.lines || []).some(l => l.assetId === a.id)).map(x => ({ type: "movement", id: x.id }));
@@ -241,6 +242,33 @@ export function detail(main, [id]) {
   if ($("#acts-card", main) && !$("#acts-card .btn", main)) $("#acts-card", main).remove();
 }
 detail.deps = ["r:assets", "r:docs", "r:depr", "r:repairs", "r:movements", "r:attachments"];
+
+/**
+ * Every document this item is linked to, in one place: its AIR, its PAR / ICS / RIS (the one it came on, the one it was
+ * matched to, and any still to be posted), the JEV each was posted with, its transfers / returns / disposals and its CIP.
+ */
+function linkedDocsCard(a) {
+  const ids = new Set([["par", "ics", "ris"].includes(a.source?.kind) ? a.source.docId : "", a.parIcs?.docId].filter(Boolean));
+  for (const d of S.d.docs) if (Object.values(d.registryMatches || {}).includes(a.id) || Object.keys(d.registryMatches || {}).includes(a.id)) ids.add(d.id);
+  for (const x of twinsByRegistryItem().get(a.id) || []) if (x.source?.docId) ids.add(x.source.docId);
+  const docs = [...ids].map(id => docById(id)).filter(Boolean).sort((x, y) => String(x.date).localeCompare(String(y.date)));
+  const jev = p => p?.posted ? `<span class="badge b-ok">Posted</span> <span class="small">JEV ${esc(String(p.ref || "—").replace(/^JEV\s*/i, ""))}</span>${p.date ? ` <span class="xs muted">· ${fmtDate(p.date)}</span>` : ""}` : `<span class="badge b-warn">Not posted</span>`;
+  const rows = [];
+  const airs = new Map();
+  for (const d of docs) if (d.airId) airs.set(d.airId, d.airNo);
+  if (a.source?.airId) airs.set(a.source.airId, a.source.airNo);
+  for (const [id, no] of airs) { const air = (S.d.airs || []).find(x => x.id === id);
+    rows.push(["AIR", `<a href="#/airs/${esc(id)}">${esc(no || air?.airNo || "AIR")}</a>${air?.date ? `<span class="xs muted"> · ${fmtDate(air.date)}</span>` : ""}`, air?.posting?.posted ? jev(air.posting) : ""]); }
+  for (const d of docs) rows.push([esc(d.docType.toUpperCase()), `<a href="#/issuances/${esc(d.id)}">${esc(d.number)}</a>${d.date ? `<span class="xs muted"> · ${fmtDate(d.date)}</span>` : ""}`,
+    d.status === "cancelled" ? `<span class="badge">Cancelled</span>` : jev(d.posting)]);
+  for (const m of S.d.movements.filter(x => (x.lines || []).some(l => l.assetId === a.id)).sort((x, y) => String(x.date).localeCompare(String(y.date))))
+    rows.push([esc(String(m.docType || m.kind).toUpperCase()), `<a href="#/movements/${esc(m.id)}">${esc(m.number)}</a>${m.date ? `<span class="xs muted"> · ${fmtDate(m.date)}</span>` : ""}`,
+      m.status === "cancelled" ? `<span class="badge">Cancelled</span>` : m.needsPosting ? jev(m.posting) : ""]);
+  const cips = (S.d.cip || []).filter(p => (a.source?.kind === "cip" && a.source.docId === p.id) || p.completed?.assetId === a.id);
+  for (const p of cips) rows.push(["CIP", `<a href="#/cip/${esc(p.id)}">${esc(p.cipNo)}</a><div class="xs muted">${esc(p.name)}</div>`, p.completed ? `<span class="small">${p.completed.mode === "link" ? "Linked" : "Transferred"} ${fmtDate(p.completed.date)}</span>` : ""]);
+  return `<div class="card"><h3>Linked documents</h3>${rows.length ? `<ul class="linked-docs">${rows.map(([t, n, p]) => `<li><span class="ld-type">${t}</span><div class="ld-body"><div>${n}</div>${p ? `<div class="ld-post">${p}</div>` : ""}</div></li>`).join("")}</ul>`
+    : `<p class="muted small">${a.source?.kind === "import" ? "Imported from PMS: no AIR, PAR / ICS / RIS or JEV recorded in PIMS yet." : "No linked documents."}</p>`}</div>`;
+}
 
 function sourceHtml(a) {
   const k = a.source?.kind;

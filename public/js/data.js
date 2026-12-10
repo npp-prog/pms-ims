@@ -1574,6 +1574,7 @@ const uidLocal = () => Math.random().toString(36).slice(2, 10) + Date.now().toSt
 export function completeCip(id, f) {
   return wrap(async () => {
     if (!f.date) throw fail("Enter the date completed.");
+    if (f.mode === "link") return linkCip(id, f);
     const addTo = f.mode === "add" && f.targetAssetId;
     if (f.mode === "add" && !f.targetAssetId) throw fail("Choose the road to add to.");
     if (!addTo && !ppeAccount(f.accountCode)) throw fail("Choose the PPE account.");
@@ -1617,6 +1618,24 @@ export function completeCip(id, f) {
     audit("cip_complete", "cip", id, { assetId, mode: addTo ? "add" : "new" });
     return assetId;
   });
+}
+
+/** A project completed and transferred before PIMS (its PPE record is already in the registry): linked to that record,
+ *  which keeps its cost as it is; the project closes. */
+async function linkCip(id, f) {
+  if (!f.linkAssetId) throw fail("Choose its PPE record in the registry.");
+  await runTransaction(db, async tx => {
+    const pref = doc(db, "cipProjects", id); const p = (await tx.get(pref)).data();
+    if (p.status === "completed") throw fail("Already transferred.");
+    const aref = doc(db, "assets", f.linkAssetId); const snap = await tx.get(aref);
+    if (!snap.exists() || snap.data().itemType !== "ppe" || snap.data().status === "cancelled") throw fail("Choose its PPE record in the registry.");
+    const a = snap.data();
+    if (a.fund !== p.fund) throw fail("That PPE record is in another fund.");
+    tx.update(aref, { history: [...(a.history || []), stamp(`Linked to CIP ${p.cipNo} ${p.name}`, "transferred before PIMS; its cost is unchanged")], updatedAt: serverTimestamp() });
+    tx.update(pref, { status: "completed", completed: { date: f.date, assetId: aref.id, accountCode: a.accountCode, total: cipTotal(p), mode: "link", by: me() }, updatedAt: serverTimestamp() });
+  });
+  audit("cip_complete", "cip", id, { assetId: f.linkAssetId, mode: "link" });
+  return f.linkAssetId;
 }
 
 /** Releases an SWA from the billing it was matched to (the billing stays, without the SWA). */

@@ -71,7 +71,8 @@ export function detail(main, [id]) {
   let run = 0;
   const billings = (p.billings || []).slice().sort((a, b) => String(a.date).localeCompare(String(b.date)));
   main.innerHTML = `<div class="page-head"><div><h1>${esc(p.name)}</h1><p>CIP No. ${esc(p.cipNo)} · ${esc(accountName(p.accountCode))} · ${esc(fundName(p.fund))}</p></div><div class="btn-row">${badge(st)}</div></div>
-    ${p.completed ? `<div class="notice ok">Transferred to PPE on ${fmtDate(p.completed.date)} — ${money(p.completed.total)} to ${esc(p.completed.accountCode)} ${esc(accountName(p.completed.accountCode))}. <a href="#/assets/${esc(p.completed.assetId)}">Open the PPE record</a></div>` : ""}
+    ${p.completed?.mode === "link" ? `<div class="notice ok">Transferred to PPE on ${fmtDate(p.completed.date)} — linked to its PPE record already in the registry (${esc(p.completed.accountCode)} ${esc(accountName(p.completed.accountCode))}); its cost was left as recorded. <a href="#/assets/${esc(p.completed.assetId)}">Open the PPE record</a></div>`
+      : p.completed ? `<div class="notice ok">Transferred to PPE on ${fmtDate(p.completed.date)} — ${money(p.completed.total)} to ${esc(p.completed.accountCode)} ${esc(accountName(p.completed.accountCode))}. <a href="#/assets/${esc(p.completed.assetId)}">Open the PPE record</a></div>` : ""}
     <div class="stats"><div class="stat"><span class="n">${money(cipTotal(p))}</span><span class="l">Billed to date</span></div>
       <div class="stat"><span class="n">${p.projectCost ? money(p.projectCost) : "—"}</span><span class="l">Project cost</span></div>
       <div class="stat"><span class="n">${p.projectCost ? `${num(cipTotal(p) / p.projectCost * 100)}%` : "—"}</span><span class="l">Billed vs project cost</span></div>
@@ -137,13 +138,26 @@ function completeModal(p) {
   const roads = S.d.assets.filter(a => a.fund === p.fund && specialGroup(a.accountCode) === "road" && ["active", "returned"].includes(a.status));
   const compFields = c => { const g = specialGroup(c); return COMPONENTS[g] ? `<div class="spanall xs muted">Split the ${money(total)} by component (optional; must add up to the total)${g === "road" ? ". The Road Lot part is land: it becomes the residual value and is never depreciated" : ""}.</div>
     ${COMPONENTS[g].map(([k, l]) => `<div><label>${esc(l)}</label><input type="number" min="0" step="0.01" name="cp_${k}"></div>`).join("")}` : ""; };
-  const m = openModal(`<h2>Complete → transfer to PPE</h2><p class="muted small">${esc(p.name)} — the ${money(total)} billed to date ${roads.length ? "becomes a new PPE record, or is added to an existing road," : "becomes a new PPE record"} and this project closes. This can't be undone here.</p>
+  // already transferred before PIMS: its PPE record in the registry (same fund), likely matches first (same cost, then name)
+  const words = new Set(String(p.name).toLowerCase().split(/\W+/).filter(w => w.length > 3));
+  const score = a => (Math.abs((Number(a.cost) || 0) - total) < 0.01 ? 100 : 0) + String(a.description).toLowerCase().split(/\W+/).filter(w => words.has(w)).length;
+  const linked = new Set(S.d.cip.filter(x => x.completed?.assetId).map(x => x.completed.assetId));
+  const ppe = S.d.assets.filter(a => a.fund === p.fund && a.itemType === "ppe" && a.status !== "cancelled")
+    .map(a => ({ a, s: score(a) })).sort((x, y) => y.s - x.s || String(x.a.description).localeCompare(String(y.a.description))).map(x => x.a);
+  const assetOpt = a => [a.id, `${a.propertyNo || "—"} — ${a.description} · ${a.accountCode} · ${money(a.cost)}${a.dateAcquired ? ` · ${fmtDate(a.dateAcquired)}` : ""}${linked.has(a.id) ? " · linked to another CIP" : ""}`];
+  const modes = [["new", "A new PPE record"], ...(roads.length ? [["add", "An addition to an existing road"]] : []), ["link", "Already in the registry — link its PPE record"]];
+  const m = openModal(`<h2>Complete → transfer to PPE</h2><p class="muted small">${esc(p.name)} — the ${money(total)} billed to date ${roads.length ? "becomes a new PPE record, or is added to an existing road," : "becomes a new PPE record"} and this project closes. If it was transferred before PIMS, link it to its PPE record in the registry instead (its cost stays as recorded). This can't be undone here.</p>
     <form class="grid g2" id="cf">
-      ${roads.length ? `<div class="spanall"><label>Transfer as</label><select name="mode">${opts([["new", "A new PPE record"], ["add", "An addition to an existing road"]], "new")}</select></div>
+      <div class="spanall"><label>Transfer as</label><select name="mode">${opts(modes, "new")}</select></div>
+      <div class="spanall" data-link hidden><label class="req">PPE record in the registry</label>
+        <input type="search" id="lq" placeholder="Search…" aria-label="Search the PPE records" style="margin-bottom:.35rem">
+        <select name="linkAssetId" aria-label="PPE record in the registry">${opts(ppe.map(assetOpt), "", "Choose its PPE record")}</select>
+        <div class="xs muted">Records with the same cost as the billed total (${money(total)}) or a similar name are listed first.</div></div>
+      ${roads.length ? `
         <div class="spanall" data-add hidden><label class="req">Road</label><select name="targetAssetId">${opts(roads.map(a => [a.id, `${a.propertyNo || a.special?.roadId || "—"} — ${a.description} (${money(a.cost)})`]), "", "Choose the road")}</select></div>
         <div data-add hidden><label>Component</label><select name="component">${opts(COMPONENTS.road.map(([k, l]) => [k, l]), "pavement")}</select></div>` : ""}
       <div class="spanall" data-new><label class="req">PPE account</label><select name="accountCode">${accountOpts(PPE_ACCOUNTS.filter(a => a[3]), code)}</select></div>
-      <div><label class="req">Date completed</label><input type="date" name="date" value="${manilaToday()}"></div>
+      <div><label class="req" data-date>Date completed</label><input type="date" name="date" value="${manilaToday()}"></div>
       <div data-new><label>Property No.</label><input name="propertyNo"></div>
       <div data-new><label>Useful life (years)</label><input type="number" min="0" step="1" name="life" value="${defaultLife(code)}"></div>
       <div data-new><label>Residual value (₱)</label><input type="number" min="0" step="0.01" name="residual" value="${residualFor(code, total)}"><div class="xs muted">Leave blank to compute it.</div></div>
@@ -154,7 +168,18 @@ function completeModal(p) {
       <div class="spanall modal-actions"><button type="button" class="btn" data-x>Cancel</button><button class="btn primary" type="submit">Transfer ${money(total)} to PPE</button></div></form>`);
   const f = $("#cf", m);
   f.accountCode.onchange = () => { f.life.value = defaultLife(f.accountCode.value); f.residual.value = residualFor(f.accountCode.value, total); $("#cpc", m).innerHTML = compFields(f.accountCode.value); };
-  if (f.mode) f.mode.onchange = () => { const add = f.mode.value === "add"; $$("[data-add]", m).forEach(x => { x.hidden = !add; }); $$("[data-new]", m).forEach(x => { x.hidden = add; }); };
+  const sub = $("button[type=submit]", m);
+  f.mode.onchange = () => {
+    const md = f.mode.value;
+    $$("[data-add]", m).forEach(x => { x.hidden = md !== "add"; }); $$("[data-new]", m).forEach(x => { x.hidden = md !== "new"; }); $$("[data-link]", m).forEach(x => { x.hidden = md !== "link"; });
+    $("[data-date]", m).textContent = md === "link" ? "Date transferred" : "Date completed";
+    if (md === "link" && f.linkAssetId.value) f.date.value = S.d.assets.find(a => a.id === f.linkAssetId.value)?.dateAcquired || f.date.value;
+    sub.textContent = md === "link" ? "Link and close the project" : `Transfer ${money(total)} to PPE`;
+  };
+  // the search narrows the list; choosing a record takes its date acquired as the date transferred
+  $("#lq", m).oninput = () => { const q = $("#lq", m).value.trim().toLowerCase(), cur = f.linkAssetId.value;
+    f.linkAssetId.innerHTML = opts(ppe.filter(a => a.id === cur || !q || `${a.propertyNo} ${a.description} ${a.accountCode} ${a.cost} ${a.location || ""}`.toLowerCase().includes(q)).map(assetOpt), cur, "Choose its PPE record"); };
+  f.linkAssetId.onchange = () => { const a = S.d.assets.find(x => x.id === f.linkAssetId.value); if (a?.dateAcquired) f.date.value = a.dateAcquired; };
   $("[data-x]", m).onclick = () => m.close();
   f.onsubmit = e => {
     e.preventDefault();
@@ -168,7 +193,7 @@ function completeModal(p) {
     $("#cm", m).textContent = "";
     busy(e.submitter, async () => {
       try { const aid = await completeCip(p.id, v); m.close(); location.hash = `#/assets/${aid}`; } catch (err) { $("#cm", m).textContent = err.message; throw err; }
-    }, "Transferred to PPE.").catch(() => {});
+    }, v.mode === "link" ? "Linked to its PPE record; the project is closed." : "Transferred to PPE.").catch(() => {});
   };
 }
 

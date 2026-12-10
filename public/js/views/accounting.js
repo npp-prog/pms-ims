@@ -48,7 +48,7 @@ export function depreciation(main) {
   $("#per", main).onchange = e => { st.dep = e.target.value; depreciation(main); };
   $("#bmf", main) && ($("#bmf", main).onsubmit = async e => {
     e.preventDefault();
-    const from = e.target.from.value, to = e.target.to.value, n = baselineMonths().find(x => x[0] === from)?.[1] || 0;
+    const from = e.target.from.value, to = `${e.target.toY.value}-${e.target.toM.value}`, n = baselineMonths().find(x => x[0] === from)?.[1] || 0;
     if (!(await confirmBox({ title: `Change ${from} to ${to}?`, body: `The ${n} PPE item${n === 1 ? "" : "s"} of ${esc(fundName(S.fund))} whose opening accumulated depreciation is as of ${esc(from)} will have it as of ${esc(to)}; the amounts stay. Depreciation then continues from ${esc(addMonths(to, 1))}.`, confirmText: "Change the month" }))) return;
     busy(e.submitter, async () => {
       const r = await changeBaselineMonth(S.fund, from, to);
@@ -90,16 +90,21 @@ function baselineMonths() {
   for (const a of S.d.assets) if (a.fund === S.fund && a.itemType === "ppe" && a.status !== "cancelled" && a.depBaseline?.period) by.set(a.depBaseline.period, (by.get(a.depBaseline.period) || 0) + 1);
   return [...by.entries()].sort((x, y) => y[0].localeCompare(x[0]));
 }
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 /** Administrators: correct the month of the opening accumulated depreciation brought over from PMS, for the whole fund. */
 function baselineCard() {
   if (!isAdmin()) return "";
   const months = baselineMonths(); if (!months.length) return "";
-  const top = months[0][0];
+  // suggested: the same month this year (the year is the usual slip at import), else the month before
+  const top = months[0][0], thisYear = manilaToday().slice(0, 4);
+  const to = top.slice(0, 4) !== thisYear ? `${thisYear}-${top.slice(5)}` : addMonths(top, -1);
+  const years = []; for (let y = Number(thisYear); y >= Number(thisYear) - 6; y--) years.push(y);
   return `<div class="card"><h3>Opening accumulated depreciation (from PMS)</h3>
     <p class="small muted">${months.map(([p, n]) => `<b>${n}</b> PPE item${n === 1 ? "" : "s"} as of <b>${esc(p)}</b>`).join(" · ")}. Depreciation in PIMS starts the month after. If the month entered at import was wrong, change it here for the whole fund; the amounts stay as imported.</p>
     <form class="btn-row" id="bmf" data-nodirty style="align-items:flex-end">
       <div><label for="bm-from">Change items as of</label><select id="bm-from" name="from">${months.map(([p]) => `<option value="${esc(p)}"${p === top ? " selected" : ""}>${esc(p)}</option>`).join("")}</select></div>
-      <div><label for="bm-to">to</label><input type="month" id="bm-to" name="to" value="${esc(addMonths(top, -1))}"></div>
+      <div><label for="bm-tm">to month</label><select id="bm-tm" name="toM">${MONTHS.map((m, i) => `<option value="${String(i + 1).padStart(2, "0")}"${String(i + 1).padStart(2, "0") === to.slice(5) ? " selected" : ""}>${m}</option>`).join("")}</select></div>
+      <div><label for="bm-ty">year</label><select id="bm-ty" name="toY">${years.map(y => `<option${String(y) === to.slice(0, 4) ? " selected" : ""}>${y}</option>`).join("")}</select></div>
       <button class="btn" type="submit">Change the month</button></form></div>`;
 }
 

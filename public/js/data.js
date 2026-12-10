@@ -1638,6 +1638,21 @@ async function linkCip(id, f) {
   return f.linkAssetId;
 }
 
+/** For Posting: a remark of the GSO or Accounting on a row (key "air:ID", "doc:ID", …), added under the author's name. */
+export function addPostingNote(key, text) {
+  return wrap(async () => {
+    const t = String(text || "").trim().slice(0, 500);
+    if (!t) throw fail("Write the remark.");
+    const entry = { uid: S.user.uid, name: me().name, role: S.account?.role || "", text: t, at: new Date().toISOString() };
+    const ref = doc(db, "postingNotes", key.replace(/[^A-Za-z0-9_-]/g, "_"));
+    await runTransaction(db, async tx => {
+      const s = await tx.get(ref);
+      if (s.exists()) tx.update(ref, { notes: [...(s.data().notes || []), entry], updatedAt: serverTimestamp() });
+      else tx.set(ref, { key, notes: [entry], updatedAt: serverTimestamp() });
+    });
+  });
+}
+
 /** Releases an SWA from the billing it was matched to (the billing stays, without the SWA). */
 export function unmatchSwa(swaId) {
   return wrap(async () => {

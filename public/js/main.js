@@ -119,7 +119,7 @@ function navGroups() {
     g.push({ label: "Issuance", icon: "issue", items: [can("issue") && ["issue", "For Issuance", c.issue], ["issuances", "PAR / ICS / RIS"]] });
     g.push({ label: "Property", icon: "myproperty", items: [["registry/ppe", "PPE Registry"], ["registry/sx", "Semi-Expendable Registry"], ["registry/stock", "Inventory Registry"], ["movements", "Transfers, Returns & Disposals"], ["repairs", "History of Repair", c.repairs]] });
     g.push({ label: "Construction in Progress", icon: "cip", items: [["cip", "CIP Projects"], ["swa", "SWA"]] });
-    g.push({ label: r === "gso" ? "Accounting & Reports" : "Accounting", icon: "posted", items: [can("post") && ["posting", "For Posting", c.post], ["posted", "Posting Status"], ["depreciation", "Depreciation"], ["reconciliation", "TB Reconciliation"], ["reports", "Reports"]] });
+    g.push({ label: r === "gso" ? "Accounting & Reports" : "Accounting", icon: "posted", items: [(can("post") || can("issue")) && ["posting", "For Posting", can("post") ? c.post : 0], ["posted", "Posting Status"], ["depreciation", "Depreciation"], ["reconciliation", "TB Reconciliation"], ["reports", "Reports"]] });
   }
   if (isAdmin()) g.push({ label: "Administration", icon: "settings", items: [["users", "Users & Roles", c.pending], ["import", "Data Import"], ["settings", "Settings"], ["audit", "Audit Trail"]] });
   g.push({ items: [["profile", "My Profile"]] });
@@ -131,7 +131,7 @@ const ROUTES = {
   airs: () => Air.list, airNew: () => can("encodeAir") && Air.form, air: () => Air.detail, airEdit: () => Air.form,
   inspect: () => can("inspectAir") && Air.inspectQueue,
   issue: () => can("issue") && Issue.queue, issuances: () => Issue.list, issuance: () => Issue.detail,
-  posting: () => can("post") && Posting.queue, posted: () => can("viewAll") && Posting.status,
+  posting: () => (can("post") || can("issue")) && Posting.queue, posted: () => can("viewAll") && Posting.status,
   "registry/ppe": () => can("viewAll") && Property.ppe, "registry/sx": () => can("viewAll") && Property.sx, "registry/stock": () => can("viewAll") && Registry.stock,
   asset: () => can("viewAll") && Property.detail, movements: () => can("viewAll") && Property.movements, movement: () => can("viewAll") && Property.movement,
   myproperty: () => Property.mine,

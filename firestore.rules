@@ -421,6 +421,21 @@ service cloud.firestore {
       allow delete: if poster() && resource.data.billings.size() == 0;
     }
 
+    // For Posting remarks: the GSO and Accounting comment on a row (an AIR with its documents, or one document).
+    // Added one at a time under the author's own name; earlier remarks never change.
+    match /postingNotes/{id} {
+      allow read: if viewer();
+      allow create: if (issuer() || poster()) && request.resource.data.keys().hasOnly(['key', 'notes', 'updatedAt'])
+        && request.resource.data.notes.size() == 1 && request.resource.data.notes[0].uid == request.auth.uid
+        && request.resource.data.notes[0].text is string && request.resource.data.notes[0].text.size() <= 500;
+      allow update: if (issuer() || poster()) && onlyChanged(['notes', 'updatedAt'])
+        && request.resource.data.notes.size() == resource.data.notes.size() + 1
+        && request.resource.data.notes[0:resource.data.notes.size()] == resource.data.notes
+        && request.resource.data.notes[resource.data.notes.size()].uid == request.auth.uid
+        && request.resource.data.notes[resource.data.notes.size()].text is string
+        && request.resource.data.notes[resource.data.notes.size()].text.size() <= 500;
+    }
+
     // Statements of Work Accomplished: encoded by the GSO or Accounting, matched to a billing by Accounting.
     match /swa/{id} {
       allow read: if viewer();

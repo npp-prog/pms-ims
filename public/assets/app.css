@@ -1203,3 +1203,8 @@ a.lm-item:hover { background: #f3f8f9; }
 .linked-docs .ld-type { flex: 0 0 2.6rem; font-size: .72rem; font-weight: 700; letter-spacing: .06em; color: var(--muted, #6b7280); padding-top: .15rem; }
 .linked-docs .ld-body { min-width: 0; overflow-wrap: anywhere; }
 .linked-docs .ld-post { margin-top: .2rem; }
+
+/* For Posting: remarks of the GSO and Accounting on a row */
+.pnote { min-width: 11rem; max-width: 18rem; }
+.pnote-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .85rem; }
+.pnote .btn { margin-top: .3rem; }

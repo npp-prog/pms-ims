@@ -1,10 +1,10 @@
 // Accounting: indicates whether each AIR's supply receipt and its PAR / ICS / RIS are posted in the registry.
 import { S, can, fundAirs, docsOfAir, registeredAssets } from "../state.js";
-import { $, $$, esc, busy, money, fmtDate, manilaToday, renderTable, openModal, confirmBox, postBadge, downloadCSV, toast, amountText, catBadge } from "../ui.js";
+import { $, $$, esc, busy, money, fmtDate, fmtDateTime, manilaToday, renderTable, openModal, confirmBox, postBadge, downloadCSV, toast, amountText, catBadge } from "../ui.js";
 import { fundName, DOC_TYPES, accountName } from "../core/catalog.js";
 import { postingSummary, POSTING_STATE } from "../core/logic.js";
 import { registryCandidates } from "../core/assets.js";
-import { setPosting, postSelected } from "../data.js";
+import { setPosting, postSelected, addPostingNote } from "../data.js";
 import { postingItems } from "./common.js";
 
 const REGISTRY = { air: "AIR — everything received", par: DOC_TYPES.par.registry, ics: DOC_TYPES.ics.registry, ris: DOC_TYPES.ris.registry,
@@ -67,38 +67,44 @@ export function queue(main, params = []) {
   const registered = registeredAssets();
   // rows whose PAR / ICS items are already in the registry (same Property / Item No.)
   const inReg = new Map(rows.map(r => { const ls = rowLines(r, registered); return [r.key, ls.length ? (ls.every(x => x.cands[0]?.exact) ? "all" : ls.some(x => x.cands[0]?.exact) ? "some" : "none") : "none"]; }));
+  // the GSO sees the list and its remarks (and adds remarks); Accounting posts
+  const poster = can("post");
   main.innerHTML = `<div class="page-head"><div><h1>For Posting</h1></div>
-    <div class="btn-row"><button class="btn" id="tickall">Tick all listed</button><button class="btn" id="rec" disabled title="For documents Accounting recorded before PIMS">Already recorded</button><button class="btn primary" id="bulk" disabled>Post selected</button></div></div><div class="card" id="t"></div>`;
+    ${poster ? `<div class="btn-row"><button class="btn" id="tickall">Tick all listed</button><button class="btn" id="rec" disabled title="For documents Accounting recorded before PIMS">Already recorded</button><button class="btn primary" id="bulk" disabled>Post selected</button></div>` : ""}</div><div class="card" id="t"></div>`;
   const sel = new Set();
   const t = renderTable($("#t", main), {
     id: "posting", rows, pageSize: 50, defaultSort: 1,
-    searchText: r => `${r.title} ${r.office} ${r.recipient || ""} ${amountText(r.amount)} ${r.items.map(i => `${i.number} ${amountText(i.amount)} ${insideText(i)}`).join(" ")}`,
+    searchText: r => `${r.title} ${r.office} ${r.recipient || ""} ${amountText(r.amount)} ${r.items.map(i => `${i.number} ${amountText(i.amount)} ${insideText(i)}`).join(" ")} ${notesOf(r.key).map(n => `${n.text} ${n.name}`).join(" ")}`,
     filters: [{ key: "reg", label: "Registry", options: [["all", "Items already in the registry"], ["some", "Some items already in the registry"], ["none", "Not in the registry"]], test: (r, v) => inReg.get(r.key) === v },
       { key: "k", label: "Type", options: [["air", "AIRs and their documents"], ...(rows.some(r => !r.airId && r.items[0].kind === "doc") ? [["register", "PAR / ICS without an AIR (from PMS)"]] : []), ["movement", "Disposal / donation"], ["repair", "Repairs"], ["rsmi", "RSMI (supplies issued)"]],
       test: (r, v) => v === "air" ? !!r.airId : ["movement", "repair", "rsmi"].includes(v) ? r.items[0].kind === v : !r.airId && r.items[0].kind === "doc" }],
     columns: [
-      { label: "", render: r => `<input type="checkbox" data-nodirty data-sel="${esc(r.key)}" ${sel.has(r.key) ? "checked" : ""}>` },
+      ...(poster ? [{ label: "", render: r => `<input type="checkbox" data-nodirty data-sel="${esc(r.key)}" ${sel.has(r.key) ? "checked" : ""}>` }] : []),
       { label: "Date", render: r => fmtDate(r.date), sort: r => r.date || "" },
       { label: "AIR / document", render: r => `<b>${r.airId ? `<a href="#/airs/${esc(r.airId)}">${esc(r.title)}</a>` : esc(r.title)}</b><div class="xs muted">${esc(r.sub)}</div>`, sort: r => r.title },
       { label: "To post", render: r => r.airId ? `<div class="chips">${r.items.map(chip).join("")}</div>` : r.items[0].kind === "movement" ? `<a href="#/movements/${esc(r.items[0].id)}">open</a>` : r.items[0].kind === "repair" ? `<a href="#/repairs/${esc(r.items[0].id)}">open</a>` : r.items[0].kind === "rsmi" ? `<a href="#/reports">open</a>` : r.items[0].kind === "ccar" ? `<a href="#/car/${esc(r.items[0].id)}">open</a>` : `<a href="#/issuances/${esc(r.items[0].id)}">open</a>` },
       { label: "Office / recipient", render: r => `${esc(r.office)}${r.recipient ? `<div class="xs muted">${esc(r.recipient)}</div>` : ""}` },
       { label: "Amount", render: r => money(r.amount), sort: r => r.amount, cls: "right", headCls: "right" },
-      { label: "", render: r => `<button class="btn sm primary" data-post="${esc(r.key)}">${r.items.length > 1 ? `Post all (${r.items.length})` : "Post"}</button>` }
+      ...(poster ? [{ label: "", render: r => `<button class="btn sm primary" data-post="${esc(r.key)}">${r.items.length > 1 ? `Post all (${r.items.length})` : "Post"}</button>` }] : []),
+      { label: "Remarks", render: r => notesCell(r.key), sort: r => notesOf(r.key).at(-1)?.at || "" }
     ],
     empty: "Everything in this fund is posted.",
-    footer: list => `<tr><td colspan="5" class="right">Total</td><td class="right">${money(list.reduce((t, r) => t + r.amount, 0))}</td><td></td></tr>`
+    footer: list => `<tr><td colspan="${poster ? 5 : 4}" class="right">Total</td><td class="right">${money(list.reduce((t, r) => t + r.amount, 0))}</td><td></td>${poster ? "<td></td>" : ""}</tr>`
   });
   const find = k => rows.find(r => r.key === k);
   $("#t", main).addEventListener("click", e => {
+    const n = e.target.closest("[data-notes]"); if (n) return notesDialog(find(n.dataset.notes));
     const b = e.target.closest("[data-post]"); if (b) return postRows([find(b.dataset.post)]);
     const c = e.target.closest("[data-sel]"); if (c) { c.checked ? sel.add(c.dataset.sel) : sel.delete(c.dataset.sel); syncSel(); }
   });
   const syncSel = () => {
+    if (!poster) return;
     $("#bulk", main).disabled = $("#rec", main).disabled = !sel.size;
     $("#bulk", main).textContent = sel.size ? `Post selected (${sel.size})` : "Post selected";
     $("#rec", main).textContent = sel.size ? `Already recorded (${sel.size})` : "Already recorded";
     $("#tickall", main).textContent = sel.size ? "Untick all" : "Tick all listed";
   };
+  if (!poster) return;
   $("#tickall", main).onclick = () => {
     if (sel.size) sel.clear(); else t.rows().forEach(r => sel.add(r.key));
     $$("#t [data-sel]", main).forEach(c => { c.checked = sel.has(c.dataset.sel); }); syncSel();
@@ -113,7 +119,32 @@ export function queue(main, params = []) {
     if (r) postRows([r]); else toast("Nothing left to post for it: it is already posted.");
   }
 }
-queue.deps = ["r:airs", "r:docs", "r:movements", "r:repairs", "r:rsmis", "r:ccars", "fund"];
+queue.deps = ["r:airs", "r:docs", "r:movements", "r:repairs", "r:rsmis", "r:ccars", "r:postingNotes", "fund"];
+
+/* ---------------- remarks on a For Posting row (GSO and Accounting) ---------------- */
+const notesOf = key => (S.d.postingNotes || []).find(x => x.key === key)?.notes || [];
+const roleName = r => ({ gso: "GSO", accounting: "Accounting", admin: "Admin", superadmin: "Admin" }[r] || "");
+function notesCell(key) {
+  const ns = notesOf(key), last = ns.at(-1);
+  return `<div class="pnote">${last ? `<div class="pnote-text">${esc(last.text)}</div><div class="xs muted">${esc(last.name)}${roleName(last.role) ? ` · ${roleName(last.role)}` : ""} · ${fmtDate(last.at)}</div>` : ""}
+    <button class="btn sm" data-notes="${esc(key)}">${ns.length ? `Remarks (${ns.length})` : "Add remark"}</button></div>`;
+}
+function notesDialog(r) {
+  if (!r) return;
+  const ns = notesOf(r.key);
+  const m = openModal(`<h2>Remarks — ${esc(r.title)}</h2>
+    ${ns.length ? `<ul class="timeline">${ns.map(n => `<li class="done"><div>${esc(n.text)}</div><div class="when">${esc(n.name)}${roleName(n.role) ? ` · ${roleName(n.role)}` : ""} · ${fmtDateTime(n.at)}</div></li>`).join("")}</ul>` : `<p class="muted small">No remarks yet.</p>`}
+    <form id="pnf"><label for="pnt">Your remark</label><textarea id="pnt" name="text" rows="3" maxlength="500"></textarea>
+      <div class="xs muted">Seen by the GSO and Accounting on For Posting.</div>
+      <div class="form-msg err" id="pnm"></div>
+      <div class="modal-actions"><button type="button" class="btn" data-x>Close</button><button class="btn primary" type="submit">Add remark</button></div></form>`);
+  $("[data-x]", m).onclick = () => m.close();
+  $("#pnt", m).focus();
+  $("#pnf", m).onsubmit = e => {
+    e.preventDefault();
+    busy(e.submitter, async () => { try { await addPostingNote(r.key, $("#pnt", m).value); m.close(); } catch (err) { $("#pnm", m).textContent = err.message; throw err; } }, "Remark added.").catch(() => {});
+  };
+}
 
 /** Posting form for queue rows: a checklist of what goes under this JEV — the AIR and its PAR / ICS are ticked, RIS are
  *  not (they are usually posted on their own); other rows post their one document. */

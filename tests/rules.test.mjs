@@ -159,6 +159,17 @@ test("Accounting changes the accounts of an unposted AIR and its documents; neve
   await assertSucceeds(updateDoc(doc(acc, "airs/A_APPR"), { posting: { posted: false } }), "unposting still works");
 });
 
+test("For Posting remarks: the GSO and Accounting add them under their own name; earlier ones never change", async () => {
+  const n = (uid, text) => ({ uid, name: uid, role: "", text, at: "2026-12-10" });
+  const g = ctx("gso"), a = ctx("acc");
+  await assertSucceeds(setDoc(doc(g, "postingNotes/air_A1"), { key: "air:A1", notes: [n("gso", "Waiting for the invoice")] }), "GSO starts");
+  await assertSucceeds(setDoc(doc(a, "postingNotes/air_A1"), { key: "air:A1", notes: [n("gso", "Waiting for the invoice"), n("acc", "Noted")] }), "Accounting adds");
+  await assertFails(setDoc(doc(a, "postingNotes/air_A1"), { key: "air:A1", notes: [n("gso", "changed"), n("acc", "Noted"), n("acc", "x")] }), "an earlier remark never changes");
+  await assertFails(setDoc(doc(a, "postingNotes/air_A1"), { key: "air:A1", notes: [n("gso", "Waiting for the invoice"), n("acc", "Noted"), n("gso", "as GSO")] }), "never under someone else's name");
+  await assertFails(setDoc(doc(ctx("eu"), "postingNotes/air_A2"), { key: "air:A2", notes: [n("eu", "hi")] }), "not End-Users");
+  await assertFails(getDoc(doc(ctx("eu"), "postingNotes/air_A1")), "End-Users don't read them");
+});
+
 test("a cancelled document's number can be used again: its claim moves", async () => {
   const g = ctx("gso");
   await env.withSecurityRulesDisabled(async c => { const d = c.firestore();

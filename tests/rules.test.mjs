@@ -159,15 +159,26 @@ test("Accounting changes the accounts of an unposted AIR and its documents; neve
   await assertSucceeds(updateDoc(doc(acc, "airs/A_APPR"), { posting: { posted: false } }), "unposting still works");
 });
 
-test("For Posting remarks: the GSO and Accounting add them under their own name; earlier ones never change", async () => {
-  const n = (uid, text) => ({ uid, name: uid, role: "", text, at: "2026-12-10" });
+test("For Posting remarks: added under one's own name, edited / deleted by the author, resolved by the GSO or Accounting", async () => {
+  const n = (uid, text) => ({ key: "air:A1", uid, name: uid, role: "", text, at: "2026-12-10", editedAt: null, resolved: null });
   const g = ctx("gso"), a = ctx("acc");
-  await assertSucceeds(setDoc(doc(g, "postingNotes/air_A1"), { key: "air:A1", notes: [n("gso", "Waiting for the invoice")] }), "GSO starts");
-  await assertSucceeds(setDoc(doc(a, "postingNotes/air_A1"), { key: "air:A1", notes: [n("gso", "Waiting for the invoice"), n("acc", "Noted")] }), "Accounting adds");
-  await assertFails(setDoc(doc(a, "postingNotes/air_A1"), { key: "air:A1", notes: [n("gso", "changed"), n("acc", "Noted"), n("acc", "x")] }), "an earlier remark never changes");
-  await assertFails(setDoc(doc(a, "postingNotes/air_A1"), { key: "air:A1", notes: [n("gso", "Waiting for the invoice"), n("acc", "Noted"), n("gso", "as GSO")] }), "never under someone else's name");
-  await assertFails(setDoc(doc(ctx("eu"), "postingNotes/air_A2"), { key: "air:A2", notes: [n("eu", "hi")] }), "not End-Users");
-  await assertFails(getDoc(doc(ctx("eu"), "postingNotes/air_A1")), "End-Users don't read them");
+  await assertSucceeds(setDoc(doc(g, "postingNotes/R1"), n("gso", "Waiting for the invoice")), "GSO adds");
+  await assertFails(setDoc(doc(a, "postingNotes/R2"), n("gso", "as GSO")), "never under someone else's name");
+  await assertFails(setDoc(doc(ctx("eu"), "postingNotes/R3"), n("eu", "hi")), "not End-Users");
+  await assertFails(getDoc(doc(ctx("eu"), "postingNotes/R1")), "End-Users don't read them");
+  await assertSucceeds(updateDoc(doc(g, "postingNotes/R1"), { text: "Invoice received", editedAt: "2026-12-11" }), "the author edits");
+  await assertFails(updateDoc(doc(a, "postingNotes/R1"), { text: "changed", editedAt: "2026-12-11" }), "others don't edit it");
+  await assertSucceeds(updateDoc(doc(a, "postingNotes/R1"), { resolved: { uid: "acc", name: "acc", at: "2026-12-11" } }), "Accounting marks it resolved");
+  await assertFails(updateDoc(doc(a, "postingNotes/R1"), { resolved: { uid: "gso", name: "gso", at: "x" } }), "resolved only in one's own name");
+  await assertSucceeds(updateDoc(doc(g, "postingNotes/R1"), { resolved: null }), "the GSO reopens it");
+  await assertFails(deleteDoc(doc(a, "postingNotes/R1")), "others don't delete it");
+  await assertSucceeds(deleteDoc(doc(g, "postingNotes/R1")), "the author deletes it");
+  // a list saved the first way: each remark moves over under its own author
+  const old = { uid: "gso", name: "gso", role: "gso", text: "Old remark", at: "2026-12-09" };
+  await env.withSecurityRulesDisabled(async c => { await setDoc(doc(c.firestore(), "postingNotes/air_A9"), { key: "air:A9", notes: [old] }); });
+  await assertSucceeds(setDoc(doc(a, "postingNotes/air_A9__0"), { key: "air:A9", uid: "gso", name: "gso", role: "gso", text: "Old remark", at: old.at, editedAt: null, resolved: null, legacyOf: "air_A9", orig: old }), "moved over by anyone of them");
+  await assertFails(setDoc(doc(a, "postingNotes/air_A9__1"), { key: "air:A9", uid: "gso", name: "gso", role: "gso", text: "Made up", at: old.at, editedAt: null, resolved: null, legacyOf: "air_A9", orig: { ...old, text: "Made up" } }), "never a remark that wasn't there");
+  await assertSucceeds(updateDoc(doc(a, "postingNotes/air_A9"), { converted: true }), "the list is marked moved over");
 });
 
 test("a cancelled document's number can be used again: its claim moves", async () => {

@@ -4,7 +4,7 @@ import { $, $$, esc, busy, money, fmtDate, fmtDateTime, manilaToday, renderTable
 import { fundName, DOC_TYPES, accountName } from "../core/catalog.js";
 import { postingSummary, POSTING_STATE } from "../core/logic.js";
 import { registryCandidates } from "../core/assets.js";
-import { setPosting, postSelected, addPostingNote } from "../data.js";
+import { setPosting, postSelected, addPostingNote, editPostingNote, resolvePostingNote, deletePostingNote, convertPostingNotes } from "../data.js";
 import { postingItems } from "./common.js";
 
 const REGISTRY = { air: "AIR — everything received", par: DOC_TYPES.par.registry, ics: DOC_TYPES.ics.registry, ris: DOC_TYPES.ris.registry,
@@ -74,7 +74,7 @@ export function queue(main, params = []) {
   const sel = new Set();
   const t = renderTable($("#t", main), {
     id: "posting", rows, pageSize: 50, defaultSort: 1,
-    searchText: r => `${r.title} ${r.office} ${r.recipient || ""} ${amountText(r.amount)} ${r.items.map(i => `${i.number} ${amountText(i.amount)} ${insideText(i)}`).join(" ")} ${notesOf(r.key).map(n => `${n.text} ${n.name}`).join(" ")}`,
+    searchText: r => `${r.title} ${r.office} ${r.recipient || ""} ${amountText(r.amount)} ${r.items.map(i => `${i.number} ${amountText(i.amount)} ${insideText(i)}`).join(" ")} ${notesOf(r.key).map(n => `${n.text} ${n.name}${n.resolved ? " resolved" : ""}`).join(" ")}`,
     filters: [{ key: "reg", label: "Registry", options: [["all", "Items already in the registry"], ["some", "Some items already in the registry"], ["none", "Not in the registry"]], test: (r, v) => inReg.get(r.key) === v },
       { key: "k", label: "Type", options: [["air", "AIRs and their documents"], ...(rows.some(r => !r.airId && r.items[0].kind === "doc") ? [["register", "PAR / ICS without an AIR (from PMS)"]] : []), ["movement", "Disposal / donation"], ["repair", "Repairs"], ["rsmi", "RSMI (supplies issued)"]],
       test: (r, v) => v === "air" ? !!r.airId : ["movement", "repair", "rsmi"].includes(v) ? r.items[0].kind === v : !r.airId && r.items[0].kind === "doc" }],
@@ -86,7 +86,7 @@ export function queue(main, params = []) {
       { label: "Office / recipient", render: r => `${esc(r.office)}${r.recipient ? `<div class="xs muted">${esc(r.recipient)}</div>` : ""}` },
       { label: "Amount", render: r => money(r.amount), sort: r => r.amount, cls: "right", headCls: "right" },
       ...(poster ? [{ label: "", render: r => `<button class="btn sm primary" data-post="${esc(r.key)}">${r.items.length > 1 ? `Post all (${r.items.length})` : "Post"}</button>` }] : []),
-      { label: "Remarks", render: r => notesCell(r.key), sort: r => notesOf(r.key).at(-1)?.at || "" }
+      { label: "Remarks", render: r => notesCell(r.key), sort: r => notesOf(r.key).filter(n => !n.resolved).at(-1)?.at || "" }
     ],
     empty: "Everything in this fund is posted.",
     footer: list => `<tr><td colspan="${poster ? 5 : 4}" class="right">Total</td><td class="right">${money(list.reduce((t, r) => t + r.amount, 0))}</td><td></td>${poster ? "<td></td>" : ""}</tr>`
@@ -122,27 +122,70 @@ export function queue(main, params = []) {
 queue.deps = ["r:airs", "r:docs", "r:movements", "r:repairs", "r:rsmis", "r:ccars", "r:postingNotes", "fund"];
 
 /* ---------------- remarks on a For Posting row (GSO and Accounting) ---------------- */
-const notesOf = key => (S.d.postingNotes || []).find(x => x.key === key)?.notes || [];
+// one document per remark; remarks saved earlier as a list per row are shown until they are moved over (once, in the background)
+const converting = new Set();
+function notesOf(key) {
+  const all = S.d.postingNotes || [], out = [];
+  for (const x of all) {
+    if (x.key !== key || x.converted) continue;
+    if (Array.isArray(x.notes)) {
+      if (!converting.has(x.id)) { converting.add(x.id); convertPostingNotes(x); }
+      x.notes.forEach((n, i) => out.push({ ...n, id: "", legacy: true, idx: i }));
+    } else out.push(x);
+  }
+  return out.sort((p, q) => String(p.at).localeCompare(String(q.at)));
+}
 const roleName = r => ({ gso: "GSO", accounting: "Accounting", admin: "Admin", superadmin: "Admin" }[r] || "");
+const byLine = n => `${esc(n.name)}${roleName(n.role) ? ` · ${roleName(n.role)}` : ""}`;
 function notesCell(key) {
-  const ns = notesOf(key), last = ns.at(-1);
-  return `<div class="pnote">${last ? `<div class="pnote-text">${esc(last.text)}</div><div class="xs muted">${esc(last.name)}${roleName(last.role) ? ` · ${roleName(last.role)}` : ""} · ${fmtDate(last.at)}</div>` : ""}
-    <button class="btn sm" data-notes="${esc(key)}">${ns.length ? `Remarks (${ns.length})` : "Add remark"}</button></div>`;
+  const ns = notesOf(key), open = ns.filter(n => !n.resolved), last = open.at(-1);
+  return `<div class="pnote">${last ? `<div class="pnote-text">${esc(last.text)}</div><div class="xs muted">${byLine(last)} · ${fmtDate(last.at)}${last.editedAt ? " · edited" : ""}</div>`
+      : ns.length ? `<div class="xs muted">✓ All resolved</div>` : ""}
+    <button class="btn sm" data-notes="${esc(key)}">${ns.length ? `Remarks (${ns.length})${open.length && open.length < ns.length ? ` · ${open.length} open` : ""}` : "Add remark"}</button></div>`;
 }
 function notesDialog(r) {
   if (!r) return;
-  const ns = notesOf(r.key);
-  const m = openModal(`<h2>Remarks — ${esc(r.title)}</h2>
-    ${ns.length ? `<ul class="timeline">${ns.map(n => `<li class="done"><div>${esc(n.text)}</div><div class="when">${esc(n.name)}${roleName(n.role) ? ` · ${roleName(n.role)}` : ""} · ${fmtDateTime(n.at)}</div></li>`).join("")}</ul>` : `<p class="muted small">No remarks yet.</p>`}
+  const m = openModal(`<h2>Remarks — ${esc(r.title)}</h2><div id="pnl"></div>
     <form id="pnf"><label for="pnt">Your remark</label><textarea id="pnt" name="text" rows="3" maxlength="500"></textarea>
-      <div class="xs muted">Seen by the GSO and Accounting on For Posting.</div>
+      <div class="xs muted">Seen by the GSO and Accounting on For Posting. You can edit or delete your own remarks; anyone of the GSO or Accounting can mark a remark resolved.</div>
       <div class="form-msg err" id="pnm"></div>
       <div class="modal-actions"><button type="button" class="btn" data-x>Close</button><button class="btn primary" type="submit">Add remark</button></div></form>`);
+  const uid = S.user.uid, msg = t => { $("#pnm", m).textContent = t || ""; };
+  const list = () => {
+    const ns = notesOf(r.key);
+    $("#pnl", m).innerHTML = ns.length ? `<ul class="pnote-list">${ns.map(n => `<li class="${n.resolved ? "resolved" : ""}" data-id="${esc(n.id)}">
+      <div class="pnote-text">${esc(n.text)}</div>
+      <div class="xs muted">${byLine(n)} · ${fmtDateTime(n.at)}${n.editedAt ? ` · edited ${fmtDateTime(n.editedAt)}` : ""}</div>
+      ${n.resolved ? `<div class="xs"><span class="badge b-ok">Resolved</span> by ${esc(n.resolved.name)} · ${fmtDateTime(n.resolved.at)}</div>` : ""}
+      ${n.legacy ? `<div class="xs muted">Getting ready to edit… reopen this in a moment.</div>` : `<div class="btn-row pnote-acts">
+        ${n.uid === uid && !n.resolved ? `<button type="button" class="btn sm" data-ed>Edit</button>` : ""}
+        <button type="button" class="btn sm" data-rs="${n.resolved ? "" : "1"}">${n.resolved ? "Reopen" : "Mark resolved"}</button>
+        ${n.uid === uid ? `<button type="button" class="btn sm danger" data-del>Delete</button>` : ""}</div>`}</li>`).join("")}</ul>` : `<p class="muted small">No remarks yet.</p>`;
+  };
+  list();
+  const refresh = () => setTimeout(() => { if (document.body.contains(m)) list(); }, 400);
+  $("#pnl", m).addEventListener("click", async e => {
+    const li = e.target.closest("li[data-id]"); if (!li || !li.dataset.id) return;
+    const id = li.dataset.id, n = notesOf(r.key).find(x => x.id === id); if (!n) return;
+    msg();
+    if (e.target.closest("[data-rs]")) return busy(e.target, () => resolvePostingNote(id, !!e.target.dataset.rs), e.target.dataset.rs ? "Marked resolved." : "Reopened.").then(refresh).catch(err => msg(err.message));
+    if (e.target.closest("[data-del]")) {
+      if (!(await confirmBox({ title: "Delete this remark?", body: "It is removed for everyone.", confirmText: "Delete", danger: true }))) return;
+      return busy(null, () => deletePostingNote(id), "Remark deleted.").then(refresh).catch(err => msg(err.message));
+    }
+    if (e.target.closest("[data-ed]")) {
+      li.innerHTML = `<label class="sr-only" for="pne">Edit your remark</label><textarea id="pne" rows="3" maxlength="500">${esc(n.text)}</textarea>
+        <div class="btn-row pnote-acts"><button type="button" class="btn sm" data-cx>Cancel</button><button type="button" class="btn sm primary" data-sv>Save</button></div>`;
+      $("#pne", li).focus();
+      $("[data-cx]", li).onclick = ev => { ev.stopPropagation(); list(); };
+      $("[data-sv]", li).onclick = ev => { ev.stopPropagation(); busy(ev.target, () => editPostingNote(id, $("#pne", li).value), "Remark saved.").then(refresh).catch(err => msg(err.message)); };
+    }
+  });
   $("[data-x]", m).onclick = () => m.close();
   $("#pnt", m).focus();
   $("#pnf", m).onsubmit = e => {
     e.preventDefault();
-    busy(e.submitter, async () => { try { await addPostingNote(r.key, $("#pnt", m).value); m.close(); } catch (err) { $("#pnm", m).textContent = err.message; throw err; } }, "Remark added.").catch(() => {});
+    busy(e.submitter, async () => { try { await addPostingNote(r.key, $("#pnt", m).value); $("#pnt", m).value = ""; refresh(); } catch (err) { msg(err.message); throw err; } }, "Remark added.").catch(() => {});
   };
 }
 

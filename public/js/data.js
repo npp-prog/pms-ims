@@ -1638,19 +1638,26 @@ async function linkCip(id, f) {
   return f.linkAssetId;
 }
 
-/** For Posting: a remark of the GSO or Accounting on a row (key "air:ID", "doc:ID", …), added under the author's name. */
-export function addPostingNote(key, text) {
-  return wrap(async () => {
-    const t = String(text || "").trim().slice(0, 500);
-    if (!t) throw fail("Write the remark.");
-    const entry = { uid: S.user.uid, name: me().name, role: S.account?.role || "", text: t, at: new Date().toISOString() };
-    const ref = doc(db, "postingNotes", key.replace(/[^A-Za-z0-9_-]/g, "_"));
-    await runTransaction(db, async tx => {
-      const s = await tx.get(ref);
-      if (s.exists()) tx.update(ref, { notes: [...(s.data().notes || []), entry], updatedAt: serverTimestamp() });
-      else tx.set(ref, { key, notes: [entry], updatedAt: serverTimestamp() });
-    });
-  });
+/* For Posting remarks: one document per remark (key "air:ID", "doc:ID", …). Its author edits or deletes it; anyone of the
+   GSO or Accounting marks it resolved (or reopens it). Remarks saved the first way (a list per row) are moved over once. */
+const noteText = text => { const t = String(text || "").trim().slice(0, 500); if (!t) throw fail("Write the remark."); return t; };
+export const addPostingNote = (key, text) => wrap(async () => {
+  const t = noteText(text);
+  await addDoc(collection(db, "postingNotes"), { key, uid: S.user.uid, name: me().name, role: S.account?.role || "", text: t, at: new Date().toISOString(), editedAt: null, resolved: null });
+});
+export const editPostingNote = (id, text) => wrap(async () => { const t = noteText(text); await updateDoc(doc(db, "postingNotes", id), { text: t, editedAt: new Date().toISOString() }); });
+export const resolvePostingNote = (id, on) => wrap(() => updateDoc(doc(db, "postingNotes", id), { resolved: on ? { uid: S.user.uid, name: me().name, at: new Date().toISOString() } : null }));
+export const deletePostingNote = id => wrap(() => deleteDoc(doc(db, "postingNotes", id)));
+/** A row's remarks saved as a list (before remarks could be edited): each becomes a remark of its own, by the same author. */
+export function convertPostingNotes(old) {
+  return runTransaction(db, async tx => {
+    const ref = doc(db, "postingNotes", old.id), cur = await tx.get(ref);
+    if (!cur.exists() || cur.data().converted || !Array.isArray(cur.data().notes)) return;
+    const notes = cur.data().notes, targets = notes.map((_, i) => doc(db, "postingNotes", `${old.id}__${i}`));
+    const have = []; for (const t of targets) have.push((await tx.get(t)).exists());
+    notes.forEach((n, i) => { if (!have[i]) tx.set(targets[i], { key: cur.data().key, uid: n.uid, name: n.name || "", role: n.role || "", text: n.text, at: n.at, editedAt: null, resolved: null, legacyOf: old.id, orig: n }); });
+    tx.update(ref, { converted: true });
+  }).catch(() => {});
 }
 
 /** Releases an SWA from the billing it was matched to (the billing stays, without the SWA). */

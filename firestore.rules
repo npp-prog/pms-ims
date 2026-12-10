@@ -421,19 +421,27 @@ service cloud.firestore {
       allow delete: if poster() && resource.data.billings.size() == 0;
     }
 
-    // For Posting remarks: the GSO and Accounting comment on a row (an AIR with its documents, or one document).
-    // Added one at a time under the author's own name; earlier remarks never change.
+    // For Posting remarks: the GSO and Accounting comment on a row (an AIR with its documents, or one document), one
+    // document per remark, under the author's own name. The author edits or deletes it; any of the GSO or Accounting marks
+    // it resolved or reopens it. Remarks first saved as a list per row ('notes') move over to one document each, same author.
+    function noteTextOk(t) { return t is string && t.size() > 0 && t.size() <= 500; }
     match /postingNotes/{id} {
       allow read: if viewer();
-      allow create: if (issuer() || poster()) && request.resource.data.keys().hasOnly(['key', 'notes', 'updatedAt'])
-        && request.resource.data.notes.size() == 1 && request.resource.data.notes[0].uid == request.auth.uid
-        && request.resource.data.notes[0].text is string && request.resource.data.notes[0].text.size() <= 500;
-      allow update: if (issuer() || poster()) && onlyChanged(['notes', 'updatedAt'])
-        && request.resource.data.notes.size() == resource.data.notes.size() + 1
-        && request.resource.data.notes[0:resource.data.notes.size()] == resource.data.notes
-        && request.resource.data.notes[resource.data.notes.size()].uid == request.auth.uid
-        && request.resource.data.notes[resource.data.notes.size()].text is string
-        && request.resource.data.notes[resource.data.notes.size()].text.size() <= 500;
+      allow create: if (issuer() || poster())
+        && request.resource.data.keys().hasOnly(['key', 'uid', 'name', 'role', 'text', 'at', 'editedAt', 'resolved', 'legacyOf', 'orig'])
+        && request.resource.data.key is string && noteTextOk(request.resource.data.text) && request.resource.data.resolved == null
+        && ((request.resource.data.uid == request.auth.uid && !('legacyOf' in request.resource.data))
+          || (request.resource.data.legacyOf is string
+            && request.resource.data.orig in get(/databases/$(database)/documents/postingNotes/$(request.resource.data.legacyOf)).data.get('notes', [])
+            && request.resource.data.uid == request.resource.data.orig.uid && request.resource.data.text == request.resource.data.orig.text));
+      allow update: if (issuer() || poster()) && (
+        // a remark: its author changes the text; anyone of the GSO or Accounting marks it resolved / reopens it
+        (!('notes' in resource.data)
+          && ((resource.data.uid == request.auth.uid && onlyChanged(['text', 'editedAt']) && noteTextOk(request.resource.data.text))
+            || (onlyChanged(['resolved']) && (request.resource.data.resolved == null || request.resource.data.resolved.uid == request.auth.uid))))
+        // a list saved the first way: marked moved over
+        || ('notes' in resource.data && onlyChanged(['converted']) && request.resource.data.converted == true));
+      allow delete: if (issuer() || poster()) && !('notes' in resource.data) && resource.data.uid == request.auth.uid;
     }
 
     // Statements of Work Accomplished: encoded by the GSO or Accounting, matched to a billing by Accounting.

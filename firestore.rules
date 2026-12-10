@@ -414,7 +414,10 @@ service cloud.firestore {
       allow create: if poster() && validFund(request.resource.data.fund)
         && request.resource.data.accountCode in ['10710010', '10710020', '10710030'] && request.resource.data.status == 'in_progress';
       // billings, status and details while open; a transferred project is closed for good
-      allow update: if poster() && resource.data.status != 'completed'
+      allow update: if poster() && ((resource.data.status == 'completed'
+          // a transferred project: only the date it was transferred is corrected (with a note of the change)
+          && onlyChanged(['completed', 'updatedAt'])
+          && request.resource.data.completed.diff(resource.data.completed).affectedKeys().hasOnly(['date', 'dateChanges'])) || resource.data.status != 'completed')
         && request.resource.data.fund == resource.data.fund
         && request.resource.data.accountCode in ['10710010', '10710020', '10710030']
         && request.resource.data.status in ['in_progress', 'completed'];

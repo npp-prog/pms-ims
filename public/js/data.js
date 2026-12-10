@@ -1648,6 +1648,40 @@ export function completeCip(id, f) {
   });
 }
 
+/**
+ * Accounting corrects the date a CIP project was transferred to PPE. A new PPE record made from it takes the date as its
+ * date acquired; an addition to a road moves with it; a link changes only the project. Refused while depreciation is posted
+ * for any month from the earlier of the two dates (unpost it first), so no month is skipped or counted twice.
+ */
+export function changeCipTransferDate(id, date) {
+  return wrap(async () => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || ""))) throw fail("Enter the date transferred.");
+    let note = "";
+    await runTransaction(db, async tx => {
+      const pref = doc(db, "cipProjects", id); const p = (await tx.get(pref)).data();
+      if (p?.status !== "completed" || !p.completed) throw fail("This project hasn't been transferred yet.");
+      const old = p.completed.date;
+      if (old === date) throw fail("That is already its date.");
+      const lastBilling = (p.billings || []).map(b => String(b.date || "")).sort().at(-1) || "";
+      if (p.completed.mode !== "link" && lastBilling && date < lastBilling) throw fail(`The date can't be before its last billing (${lastBilling}).`);
+      const from = String(old < date ? old : date).slice(0, 7);
+      const posted = S.d.depr.filter(r => r.fund === p.fund && r.period >= from).map(r => r.period).sort();
+      if (p.completed.mode !== "link" && posted.length) throw fail(`Depreciation for ${posted.join(", ")} is posted in this fund. Unpost it on the Depreciation page (latest first), then change the date.`);
+      note = `CIP ${p.cipNo}: date transferred ${old} → ${date}`;
+      if (p.completed.mode !== "link" && p.completed.assetId) {
+        const aref = doc(db, "assets", p.completed.assetId), snap = await tx.get(aref);
+        if (snap.exists()) {
+          const a = snap.data();
+          if (p.completed.mode === "add") tx.update(aref, { revaluations: (a.revaluations || []).map(r => r.cipId === id ? { ...r, date } : r), history: [...(a.history || []), stamp(note)], updatedAt: serverTimestamp() });
+          else tx.update(aref, { dateAcquired: date, history: [...(a.history || []), stamp(note)], updatedAt: serverTimestamp() });
+        }
+      }
+      tx.update(pref, { completed: { ...p.completed, date, dateChanges: [...(p.completed.dateChanges || []), { from: old, to: date, by: me().name, at: new Date().toISOString() }] }, updatedAt: serverTimestamp() });
+    });
+    audit("cip_transfer_date", "cip", id, { date });
+  });
+}
+
 /** A project completed and transferred before PIMS (its PPE record is already in the registry): linked to that record,
  *  which keeps its cost as it is; the project closes. */
 async function linkCip(id, f) {

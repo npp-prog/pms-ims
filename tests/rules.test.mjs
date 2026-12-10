@@ -181,6 +181,16 @@ test("For Posting remarks: added under one's own name, edited / deleted by the a
   await assertSucceeds(updateDoc(doc(a, "postingNotes/air_A9"), { converted: true }), "the list is marked moved over");
 });
 
+test("a transferred CIP project: Accounting corrects only its date transferred", async () => {
+  const done = { date: "2025-10-28", assetId: "A1", accountCode: "10703050", total: 100, mode: "new", by: { uid: "acc" } };
+  await env.withSecurityRulesDisabled(async c => { await setDoc(doc(c.firestore(), "cipProjects/CPX"), { fund: "GF", accountCode: "10710020", cipNo: "1", name: "x", status: "completed", billings: [], completed: done }); });
+  const a = ctx("acc");
+  await assertSucceeds(updateDoc(doc(a, "cipProjects/CPX"), { completed: { ...done, date: "2026-11-01", dateChanges: [{ from: "2025-10-28", to: "2026-11-01" }] } }), "the date");
+  await assertFails(updateDoc(doc(a, "cipProjects/CPX"), { completed: { ...done, total: 999 } }), "never the amount");
+  await assertFails(updateDoc(doc(a, "cipProjects/CPX"), { name: "renamed" }), "nothing else once transferred");
+  await assertFails(updateDoc(doc(ctx("gso"), "cipProjects/CPX"), { completed: { ...done, date: "2026-11-02" } }), "only Accounting");
+});
+
 test("a cancelled document's number can be used again: its claim moves", async () => {
   const g = ctx("gso");
   await env.withSecurityRulesDisabled(async c => { const d = c.firestore();

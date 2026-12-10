@@ -481,7 +481,8 @@ export function costGate(assets, runs, tbList, fund, period, cipProjects = []) {
   const required = addMonths(period, -1);
   const tb = (tbList || []).find(t => t.fund === fund && t.period === required);
   if (!tb) return { ok: false, reason: "no-tb", required, flagged: [] };
-  const rows = reconcile(assets, runs, {}, tb.accounts, fund, required, cipProjects).filter(r => ppeAccount(r.code) && r.regCost);
+  // Construction in Progress isn't depreciated, so its accounts don't hold up posting (they are still reconciled on their own page)
+  const rows = reconcile(assets, runs, {}, tb.accounts, fund, required, cipProjects).filter(r => ppeAccount(r.code) && r.regCost && !CIP_ACCOUNTS.includes(String(r.code)));
   const flagged = rows.filter(r => r.tbCost == null || Math.abs(r.varCost) >= 1);
   return { ok: !flagged.length, reason: flagged.length ? "variance" : "", required, flagged };
 }

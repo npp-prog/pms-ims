@@ -91,6 +91,8 @@ test("depreciation is held until the month before ties out on PPE cost", () => {
   assert.equal(g.ok, false);
   assert.deepEqual(g.flagged.map(r => r.code), ["10706010"]);
   assert.equal(costGate(assets, [], [{ fund: "GF", period: "2025-11", accounts: {} }], "GF", "2026-01").reason, "no-tb", "it must be the month right before");
+  const cip = [{ fund: "GF", accountCode: "10710010", cipNo: "1", status: "in_progress", billings: [{ date: "2025-06-01", byContract: 5000 }] }];
+  assert.equal(costGate(assets, [], tb({ 10706010: { debit: 1200000, credit: 0 } }), "GF", "2026-01", cip).ok, true, "Construction in Progress (not depreciated) doesn't hold it");
 });
 
 test("cost and date lock once depreciation is posted for the item", () => {

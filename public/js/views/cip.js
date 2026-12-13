@@ -142,7 +142,6 @@ function billingModal(p, b) {
 
 function completeModal(p) {
   const total = cipTotal(p), code = cipTransferAccount(p.accountCode);
-  const roads = S.d.assets.filter(a => a.fund === p.fund && specialGroup(a.accountCode) === "road" && ["active", "returned"].includes(a.status));
   const compFields = c => { const g = specialGroup(c); return COMPONENTS[g] ? `<div class="spanall xs muted">Split the ${money(total)} by component (optional; must add up to the total)${g === "road" ? ". The Road Lot part is land: it becomes the residual value and is never depreciated" : ""}.</div>
     ${COMPONENTS[g].map(([k, l]) => `<div><label>${esc(l)}</label><input type="number" min="0" step="0.01" name="cp_${k}"></div>`).join("")}` : ""; };
   // already transferred before PIMS: its PPE record in the registry (same fund), likely matches first (same cost, then name)
@@ -152,17 +151,24 @@ function completeModal(p) {
   const ppe = S.d.assets.filter(a => a.fund === p.fund && a.itemType === "ppe" && a.status !== "cancelled")
     .map(a => ({ a, s: score(a) })).sort((x, y) => y.s - x.s || String(x.a.description).localeCompare(String(y.a.description))).map(x => x.a);
   const assetOpt = a => [a.id, `${a.propertyNo || "—"} — ${a.description} · ${a.accountCode} · ${money(a.cost)}${a.dateAcquired ? ` · ${fmtDate(a.dateAcquired)}` : ""}${linked.has(a.id) ? " · linked to another CIP" : ""}`];
-  const modes = [["new", "A new PPE record"], ...(roads.length ? [["add", "An addition to an existing road"]] : []), ["link", "Already in the registry — link its PPE record"]];
-  const m = openModal(`<h2>Complete → transfer to PPE</h2><p class="muted small">${esc(p.name)} — the ${money(total)} billed to date ${roads.length ? "becomes a new PPE record, or is added to an existing road," : "becomes a new PPE record"} and this project closes. If it was transferred before PIMS, link it to its PPE record in the registry instead (its cost stays as recorded). This can't be undone here.</p>
+  // an addition (capitalized) to any PPE record on hand in the fund: a road, building, plaza or other structure
+  const targets = ppe.filter(a => ["active", "returned"].includes(a.status));
+  const compOpts = a => { const g = specialGroup(a?.accountCode), c = COMPONENTS[g];
+    return c ? opts(c.map(([k, l]) => [k, l]), g === "road" ? "pavement" : g === "buildings" ? "building" : "", g === "road" ? undefined : "No component") : ""; };
+  const modes = [["new", "A new PPE record"], ...(targets.length ? [["add", "An addition to an existing PPE record (road, building, plaza…)"]] : []), ["link", "Already in the registry — link its PPE record"]];
+  const m = openModal(`<h2>Complete → transfer to PPE</h2><p class="muted small">${esc(p.name)} — the ${money(total)} billed to date ${targets.length ? "becomes a new PPE record, or is added to the cost of an existing one (a road, building, plaza…)," : "becomes a new PPE record"} and this project closes. If it was transferred before PIMS, link it to its PPE record in the registry instead (its cost stays as recorded). This can't be undone here.</p>
     <form class="grid g2" id="cf">
       <div class="spanall"><label>Transfer as</label><select name="mode">${opts(modes, "new")}</select></div>
       <div class="spanall" data-link hidden><label class="req">PPE record in the registry</label>
         <input type="search" id="lq" placeholder="Search…" aria-label="Search the PPE records" style="margin-bottom:.35rem">
         <select name="linkAssetId" aria-label="PPE record in the registry">${opts(ppe.map(assetOpt), "", "Choose its PPE record")}</select>
         <div class="xs muted">Records with the same cost as the billed total (${money(total)}) or a similar name are listed first.</div></div>
-      ${roads.length ? `
-        <div class="spanall" data-add hidden><label class="req">Road</label><select name="targetAssetId">${opts(roads.map(a => [a.id, `${a.propertyNo || a.special?.roadId || "—"} — ${a.description} (${money(a.cost)})`]), "", "Choose the road")}</select></div>
-        <div data-add hidden><label>Component</label><select name="component">${opts(COMPONENTS.road.map(([k, l]) => [k, l]), "pavement")}</select></div>` : ""}
+      ${targets.length ? `
+        <div class="spanall" data-add hidden><label class="req">PPE record to add to</label>
+          <input type="search" id="tq" placeholder="Search…" aria-label="Search the PPE records to add to" style="margin-bottom:.35rem">
+          <select name="targetAssetId" aria-label="PPE record to add to">${opts(targets.map(assetOpt), "", "Choose the PPE record")}</select>
+          <div class="xs muted">The ${money(total)} is added to its cost as an addition dated the date completed; it is depreciated with it from the month after.</div></div>
+        <div data-add data-comp hidden><label>Component</label><select name="component"></select></div>` : ""}
       <div class="spanall" data-new><label class="req">PPE account</label><select name="accountCode">${accountOpts(PPE_ACCOUNTS.filter(a => a[3]), code)}</select></div>
       <div><label class="req" data-date>Date completed</label><input type="date" name="date" value="${manilaToday()}"></div>
       <div data-new><label>Property No.</label><input name="propertyNo"></div>
@@ -187,6 +193,15 @@ function completeModal(p) {
   $("#lq", m).oninput = () => { const q = $("#lq", m).value.trim().toLowerCase(), cur = f.linkAssetId.value;
     f.linkAssetId.innerHTML = opts(ppe.filter(a => a.id === cur || !q || `${a.propertyNo} ${a.description} ${a.accountCode} ${a.cost} ${a.location || ""}`.toLowerCase().includes(q)).map(assetOpt), cur, "Choose its PPE record"); };
   f.linkAssetId.onchange = () => { const a = S.d.assets.find(x => x.id === f.linkAssetId.value); if (a?.dateAcquired) f.date.value = a.dateAcquired; };
+  if (f.targetAssetId) {
+    // the component list follows the record chosen (roads, buildings and other structures have components)
+    const comp = () => { const a = S.d.assets.find(x => x.id === f.targetAssetId.value), o = compOpts(a);
+      f.component.innerHTML = o; $("[data-comp]", m).hidden = f.mode.value !== "add" || !o; };
+    f.targetAssetId.onchange = comp;
+    const prev = f.mode.onchange; f.mode.onchange = () => { prev(); comp(); };
+    $("#tq", m).oninput = () => { const q = $("#tq", m).value.trim().toLowerCase(), cur = f.targetAssetId.value;
+      f.targetAssetId.innerHTML = opts(targets.filter(a => a.id === cur || !q || `${a.propertyNo} ${a.description} ${a.accountCode} ${a.cost} ${a.location || ""}`.toLowerCase().includes(q)).map(assetOpt), cur, "Choose the PPE record"); comp(); };
+  }
   $("[data-x]", m).onclick = () => m.close();
   f.onsubmit = e => {
     e.preventDefault();

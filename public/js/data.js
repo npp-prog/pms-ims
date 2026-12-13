@@ -1604,7 +1604,7 @@ export function completeCip(id, f) {
     if (!f.date) throw fail("Enter the date completed.");
     if (f.mode === "link") return linkCip(id, f);
     const addTo = f.mode === "add" && f.targetAssetId;
-    if (f.mode === "add" && !f.targetAssetId) throw fail("Choose the road to add to.");
+    if (f.mode === "add" && !f.targetAssetId) throw fail("Choose the PPE record to add to.");
     if (!addTo && !ppeAccount(f.accountCode)) throw fail("Choose the PPE account.");
     let assetId = null;
     await runTransaction(db, async tx => {
@@ -1614,10 +1614,11 @@ export function completeCip(id, f) {
       if (total <= 0) throw fail("This project has no billings to transfer yet.");
       if (addTo) {
         const aref = doc(db, "assets", f.targetAssetId); const snap = await tx.get(aref);
-        if (!snap.exists()) throw fail("Choose the road to add to.");
+        if (!snap.exists()) throw fail("Choose the PPE record to add to.");
         const a = snap.data(); assetId = aref.id;
         if (a.status === "disposed" || a.status === "cancelled") throw fail("That item is disposed.");
-        if (a.fund !== p.fund) throw fail("The road is in another fund.");
+        if (a.fund !== p.fund) throw fail("That PPE record is in another fund.");
+        if (a.itemType !== "ppe") throw fail("Choose a PPE record.");
         const comp = f.component || (specialGroup(a.accountCode) === "road" ? "pavement" : "");
         const components = { ...(a.components || {}) };
         if (comp) components[comp] = round2((Number(components[comp]) || 0) + total);

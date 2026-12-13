@@ -3,7 +3,7 @@ import { S, can, settings } from "../state.js";
 import { $, $$, esc, busy, toast, money, num, fmtDate, manilaToday, opts, accountOpts, renderTable, openModal, confirmBox, downloadCSV, safeLink } from "../ui.js";
 import { FUNDS, fundName, accountName, PPE_ACCOUNTS } from "../core/catalog.js";
 import { CIP_ACCOUNTS, CIP_COST_FIELDS, CIP_STATUS, billingTotal, cipTotal, cipStatus, cipTransferAccount, defaultLife, residualFor } from "../core/assets.js";
-import { saveCip, setCipOverride, saveBilling, deleteBilling, completeCip, saveSwa, deleteSwa, unmatchSwa, changeCipTransferDate } from "../data.js";
+import { saveCip, setCipOverride, saveBilling, deleteBilling, completeCip, saveSwa, deleteSwa, unmatchSwa, changeCipTransferDate, unlinkCip } from "../data.js";
 import { specialGroup, COMPONENTS } from "../core/cards.js";
 import { attachmentsCard, attachmentsOf } from "./attachments.js";
 import { printForm, cipLedgerHtml } from "../print.js";
@@ -73,7 +73,7 @@ export function detail(main, [id]) {
   main.innerHTML = `<div class="page-head"><div><h1>${esc(p.name)}</h1><p>CIP No. ${esc(p.cipNo)} · ${esc(accountName(p.accountCode))} · ${esc(fundName(p.fund))}</p></div><div class="btn-row">${badge(st)}</div></div>
     ${p.completed?.mode === "link" ? `<div class="notice ok">Transferred to PPE on ${fmtDate(p.completed.date)} — linked to its PPE record already in the registry (${esc(p.completed.accountCode)} ${esc(accountName(p.completed.accountCode))}); its cost was left as recorded. <a href="#/assets/${esc(p.completed.assetId)}">Open the PPE record</a></div>`
       : p.completed ? `<div class="notice ok">Transferred to PPE on ${fmtDate(p.completed.date)} — ${money(p.completed.total)} to ${esc(p.completed.accountCode)} ${esc(accountName(p.completed.accountCode))}${p.completed.parentAssetId ? (pa => `, as an addition to <a href="#/assets/${esc(p.completed.parentAssetId)}">${esc(pa?.propertyNo || pa?.description || "its PPE record")}</a> depreciated separately`)(S.d.assets.find(a => a.id === p.completed.parentAssetId)) : p.completed.mode === "add" ? ", added to the cost of its PPE record" : ""}. <a href="#/assets/${esc(p.completed.assetId)}">Open the PPE record</a></div>` : ""}
-    ${p.completed && can("manageCip") ? `<div class="btn-row" style="margin:-.4rem 0 1rem"><button class="btn sm" id="tdate">Change date transferred</button>${(p.completed.dateChanges || []).length ? `<span class="xs muted">Changed from ${esc(p.completed.dateChanges.at(-1).from)} by ${esc(p.completed.dateChanges.at(-1).by)}</span>` : ""}</div>` : ""}
+    ${p.completed && can("manageCip") ? `<div class="btn-row" style="margin:-.4rem 0 1rem"><button class="btn sm" id="tdate">Change date transferred</button>${p.completed.mode === "link" ? `<button class="btn sm" id="unlink">Undo link</button>` : ""}${(p.completed.dateChanges || []).length ? `<span class="xs muted">Changed from ${esc(p.completed.dateChanges.at(-1).from)} by ${esc(p.completed.dateChanges.at(-1).by)}</span>` : ""}</div>` : ""}
     <div class="stats"><div class="stat"><span class="n">${money(cipTotal(p))}</span><span class="l">Billed to date</span></div>
       <div class="stat"><span class="n">${p.projectCost ? money(p.projectCost) : "—"}</span><span class="l">Project cost</span></div>
       <div class="stat"><span class="n">${p.projectCost ? `${num(cipTotal(p) / p.projectCost * 100)}%` : "—"}</span><span class="l">Billed vs project cost</span></div>
@@ -95,6 +95,11 @@ export function detail(main, [id]) {
     const v = await confirmBox({ title: "Change date transferred", body: `Now ${fmtDate(p.completed.date)}.${p.completed.mode === "link" ? "" : ` The PPE record's ${p.completed.mode === "add" ? "addition" : "date acquired"} moves with it, so depreciation starts the month after.`}${last && p.completed.mode !== "link" ? ` It can't be before the last billing (${fmtDate(last)}).` : ""}`,
       fields: [{ name: "date", label: "Date transferred", type: "date", value: p.completed.date, required: true }], confirmText: "Save date" });
     if (v) busy(e.target, () => changeCipTransferDate(p.id, v.date), "Date transferred changed.").catch(() => {});
+  });
+  $("#unlink", main) && ($("#unlink", main).onclick = async e => {
+    const a = S.d.assets.find(x => x.id === p.completed.assetId);
+    const ok = await confirmBox({ title: "Undo link", body: `This project opens again with its ${billings.length} billing${billings.length === 1 ? "" : "s"} (${money(cipTotal(p))}), and is no longer linked to ${esc(a ? `${a.propertyNo || ""} ${a.description}`.trim() : "its PPE record")}. That record's cost stays as it is. Then use Complete → transfer to PPE to add it to a PPE record or make a new one.`, confirmText: "Undo link" });
+    if (ok) busy(e.target, () => unlinkCip(p.id), "The link is undone; the project is open again.").catch(() => {});
   });
   if (!edit) return;
   $("#ed", main).onclick = () => projectModal(p);

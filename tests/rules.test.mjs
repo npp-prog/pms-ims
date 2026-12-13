@@ -191,6 +191,18 @@ test("a transferred CIP project: Accounting corrects only its date transferred",
   await assertFails(updateDoc(doc(ctx("gso"), "cipProjects/CPX"), { completed: { ...done, date: "2026-11-02" } }), "only Accounting");
 });
 
+test("a CIP project linked by mistake: Accounting undoes the link, and only a link", async () => {
+  const link = { date: "2026-11-03", assetId: "A1", accountCode: "10703990", total: 100, mode: "link", by: { uid: "acc" } };
+  const base = { fund: "GF", accountCode: "10710020", cipNo: "1", name: "x", status: "completed", billings: [] };
+  await env.withSecurityRulesDisabled(async c => { const fs = c.firestore(); await setDoc(doc(fs, "cipProjects/CPL"), { ...base, completed: link });
+    await setDoc(doc(fs, "cipProjects/CPN"), { ...base, completed: { ...link, mode: "new" } }); });
+  const undo = { status: "in_progress", completed: null, unlinks: [{ assetId: "A1" }] };
+  await assertFails(updateDoc(doc(ctx("gso"), "cipProjects/CPL"), undo), "only Accounting");
+  await assertFails(updateDoc(doc(ctx("acc"), "cipProjects/CPL"), { ...undo, name: "renamed" }), "nothing else with it");
+  await assertFails(updateDoc(doc(ctx("acc"), "cipProjects/CPN"), undo), "never a transfer that moved its cost");
+  await assertSucceeds(updateDoc(doc(ctx("acc"), "cipProjects/CPL"), undo), "the link");
+});
+
 test("a cancelled document's number can be used again: its claim moves", async () => {
   const g = ctx("gso");
   await env.withSecurityRulesDisabled(async c => { const d = c.firestore();

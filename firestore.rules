@@ -417,7 +417,11 @@ service cloud.firestore {
       allow update: if poster() && ((resource.data.status == 'completed'
           // a transferred project: only the date it was transferred is corrected (with a note of the change)
           && onlyChanged(['completed', 'updatedAt'])
-          && request.resource.data.completed.diff(resource.data.completed).affectedKeys().hasOnly(['date', 'dateChanges'])) || resource.data.status != 'completed')
+          && request.resource.data.completed.diff(resource.data.completed).affectedKeys().hasOnly(['date', 'dateChanges']))
+        // a project linked to its PPE record by mistake (no cost was moved): the link is undone and the project opens again
+        || (resource.data.status == 'completed' && resource.data.completed.mode == 'link'
+          && onlyChanged(['status', 'completed', 'unlinks', 'updatedAt']) && request.resource.data.status == 'in_progress' && request.resource.data.completed == null)
+        || resource.data.status != 'completed')
         && request.resource.data.fund == resource.data.fund
         && request.resource.data.accountCode in ['10710010', '10710020', '10710030']
         && request.resource.data.status in ['in_progress', 'completed'];

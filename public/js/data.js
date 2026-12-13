@@ -1712,6 +1712,22 @@ async function linkCip(id, f) {
   return f.linkAssetId;
 }
 
+/** Undo a link: a project closed with "Already in the registry — link its PPE record" by mistake opens again, with its
+ *  billings, to be transferred the right way. The link changed no cost, so only the project and a note on the record change. */
+export function unlinkCip(id) {
+  return wrap(async () => {
+    await runTransaction(db, async tx => {
+      const pref = doc(db, "cipProjects", id); const p = (await tx.get(pref)).data();
+      if (p?.status !== "completed" || p.completed?.mode !== "link") throw fail("Only a project linked to its PPE record can be undone.");
+      const aref = doc(db, "assets", p.completed.assetId), snap = await tx.get(aref);
+      if (snap.exists()) tx.update(aref, { history: [...(snap.data().history || []), stamp(`Link to CIP ${p.cipNo} ${p.name} undone`, "the project is open again; its cost is unchanged")], updatedAt: serverTimestamp() });
+      tx.update(pref, { status: "in_progress", completed: null,
+        unlinks: [...(p.unlinks || []), { assetId: p.completed.assetId, date: p.completed.date, by: me().name, at: new Date().toISOString() }], updatedAt: serverTimestamp() });
+    });
+    audit("cip_unlink", "cip", id, {});
+  });
+}
+
 /* For Posting remarks: one document per remark (key "air:ID", "doc:ID", …). Its author edits or deletes it; anyone of the
    GSO or Accounting marks it resolved (or reopens it). Remarks saved the first way (a list per row) are moved over once. */
 const noteText = text => { const t = String(text || "").trim().slice(0, 500); if (!t) throw fail("Write the remark."); return t; };

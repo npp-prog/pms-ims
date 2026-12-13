@@ -1604,6 +1604,7 @@ export function completeCip(id, f) {
   return wrap(async () => {
     if (!f.date) throw fail("Enter the date completed.");
     if (f.mode === "link") return linkCip(id, f);
+    if (f.mode === "subsidy") return subsidyCip(id, f);
     const addTo = f.mode === "add" && f.targetAssetId;
     if (f.mode === "add" && !f.targetAssetId) throw fail("Choose the PPE record to add to.");
     if (!addTo && !ppeAccount(f.accountCode)) throw fail("Choose the PPE account.");
@@ -1678,7 +1679,7 @@ export function changeCipTransferDate(id, date) {
       if (p.completed.mode !== "link" && lastBilling && date < lastBilling) throw fail(`The date can't be before its last billing (${lastBilling}).`);
       const from = String(old < date ? old : date).slice(0, 7);
       const posted = S.d.depr.filter(r => r.fund === p.fund && r.period >= from).map(r => r.period).sort();
-      if (p.completed.mode !== "link" && posted.length) throw fail(`Depreciation for ${posted.join(", ")} is posted in this fund. Unpost it on the Depreciation page (latest first), then change the date.`);
+      if (!["link", "subsidy"].includes(p.completed.mode) && posted.length) throw fail(`Depreciation for ${posted.join(", ")} is posted in this fund. Unpost it on the Depreciation page (latest first), then change the date.`);
       note = `CIP ${p.cipNo}: date transferred ${old} → ${date}`;
       if (p.completed.mode !== "link" && p.completed.assetId) {
         const aref = doc(db, "assets", p.completed.assetId), snap = await tx.get(aref);
@@ -1692,6 +1693,22 @@ export function changeCipTransferDate(id, date) {
     });
     audit("cip_transfer_date", "cip", id, { date });
   });
+}
+
+/** A project built for a barangay or another LGU: given to it as a subsidy, so it is not recorded as PPE. The project
+ *  closes with the recipient and reference noted; no asset is made. */
+async function subsidyCip(id, f) {
+  const recipient = str(f.recipient);
+  if (!recipient) throw fail("Enter the barangay or LGU it was given to.");
+  await runTransaction(db, async tx => {
+    const pref = doc(db, "cipProjects", id); const p = (await tx.get(pref)).data();
+    if (p.status === "completed") throw fail("Already transferred.");
+    const total = cipTotal(p);
+    if (total <= 0) throw fail("This project has no billings to transfer yet.");
+    tx.update(pref, { status: "completed", completed: { date: f.date, assetId: null, accountCode: null, total, mode: "subsidy", recipient, ref: str(f.ref), remarks: str(f.remarks), by: me() }, updatedAt: serverTimestamp() });
+  });
+  audit("cip_complete", "cip", id, { mode: "subsidy" });
+  return null;
 }
 
 /** A project completed and transferred before PIMS (its PPE record is already in the registry): linked to that record,

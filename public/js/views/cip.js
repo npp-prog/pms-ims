@@ -9,7 +9,7 @@ import { attachmentsCard, attachmentsOf } from "./attachments.js";
 import { printForm, cipLedgerHtml } from "../print.js";
 
 const clean = () => window.dispatchEvent(new Event("app:clean"));
-const badge = st => `<span class="badge ${{ in_progress: "b-info", finished: "b-warn", completed: "b-ok" }[st]}">${esc(CIP_STATUS[st])}</span>`;
+const badge = (st, p) => `<span class="badge ${{ in_progress: "b-info", finished: "b-warn", completed: "b-ok" }[st]}">${esc(p?.completed?.mode === "subsidy" ? "Transferred as subsidy" : CIP_STATUS[st])}</span>`;
 const cipAccountRows = PPE_ACCOUNTS.filter(a => CIP_ACCOUNTS.includes(a[1]));
 
 /* ---------------- projects ---------------- */
@@ -29,7 +29,7 @@ export function list(main) {
       { label: "Billings", render: p => (p.billings || []).length, cls: "right" },
       { label: "Project cost", render: p => p.projectCost ? money(p.projectCost) : "—", cls: "right", headCls: "right" },
       { label: "Billed to date", render: p => money(cipTotal(p)), sort: p => cipTotal(p), cls: "right", headCls: "right" },
-      { label: "Status", render: p => badge(cipStatus(p)), sort: p => cipStatus(p) }
+      { label: "Status", render: p => badge(cipStatus(p), p), sort: p => cipStatus(p) }
     ],
     empty: "No projects in this view. Accounting starts a CIP project with New project; contractor billings and SWAs are then added to it.",
     footer: l => `<tr><td colspan="5" class="right">Total</td><td class="right">${money(l.reduce((t, p) => t + cipTotal(p), 0))}</td><td></td></tr>`,
@@ -70,8 +70,9 @@ export function detail(main, [id]) {
   const st = cipStatus(p), open = st !== "completed", edit = can("manageCip") && open;
   let run = 0;
   const billings = (p.billings || []).slice().sort((a, b) => String(a.date).localeCompare(String(b.date)));
-  main.innerHTML = `<div class="page-head"><div><h1>${esc(p.name)}</h1><p>CIP No. ${esc(p.cipNo)} · ${esc(accountName(p.accountCode))} · ${esc(fundName(p.fund))}</p></div><div class="btn-row">${badge(st)}</div></div>
-    ${p.completed?.mode === "link" ? `<div class="notice ok">Transferred to PPE on ${fmtDate(p.completed.date)} — linked to its PPE record already in the registry (${esc(p.completed.accountCode)} ${esc(accountName(p.completed.accountCode))}); its cost was left as recorded. <a href="#/assets/${esc(p.completed.assetId)}">Open the PPE record</a></div>`
+  main.innerHTML = `<div class="page-head"><div><h1>${esc(p.name)}</h1><p>CIP No. ${esc(p.cipNo)} · ${esc(accountName(p.accountCode))} · ${esc(fundName(p.fund))}</p></div><div class="btn-row">${badge(st, p)}</div></div>
+    ${p.completed?.mode === "subsidy" ? `<div class="notice ok">Transferred on ${fmtDate(p.completed.date)} as a subsidy to <b>${esc(p.completed.recipient)}</b> — ${money(p.completed.total)}, not recorded as PPE.${p.completed.ref ? ` Ref. ${esc(p.completed.ref)}.` : ""}${p.completed.remarks ? ` ${esc(p.completed.remarks)}` : ""}</div>`
+      : p.completed?.mode === "link" ? `<div class="notice ok">Transferred to PPE on ${fmtDate(p.completed.date)} — linked to its PPE record already in the registry (${esc(p.completed.accountCode)} ${esc(accountName(p.completed.accountCode))}); its cost was left as recorded. <a href="#/assets/${esc(p.completed.assetId)}">Open the PPE record</a></div>`
       : p.completed ? `<div class="notice ok">Transferred to PPE on ${fmtDate(p.completed.date)} — ${money(p.completed.total)} to ${esc(p.completed.accountCode)} ${esc(accountName(p.completed.accountCode))}${p.completed.parentAssetId ? (pa => `, as an addition to <a href="#/assets/${esc(p.completed.parentAssetId)}">${esc(pa?.propertyNo || pa?.description || "its PPE record")}</a> depreciated separately`)(S.d.assets.find(a => a.id === p.completed.parentAssetId)) : p.completed.mode === "add" ? ", added to the cost of its PPE record" : ""}. <a href="#/assets/${esc(p.completed.assetId)}">Open the PPE record</a></div>` : ""}
     ${p.completed && can("manageCip") ? `<div class="btn-row" style="margin:-.4rem 0 1rem"><button class="btn sm" id="tdate">Change date transferred</button>${p.completed.mode === "link" ? `<button class="btn sm" id="unlink">Undo link</button>` : ""}${(p.completed.dateChanges || []).length ? `<span class="xs muted">Changed from ${esc(p.completed.dateChanges.at(-1).from)} by ${esc(p.completed.dateChanges.at(-1).by)}</span>` : ""}</div>` : ""}
     <div class="stats"><div class="stat"><span class="n">${money(cipTotal(p))}</span><span class="l">Billed to date</span></div>
@@ -92,7 +93,7 @@ export function detail(main, [id]) {
   $("#pr", main).onclick = () => printForm(cipLedgerHtml(p, billingTotal), "landscape");
   $("#tdate", main) && ($("#tdate", main).onclick = async e => {
     const last = (p.billings || []).map(b => String(b.date || "")).sort().at(-1) || "";
-    const v = await confirmBox({ title: "Change date transferred", body: `Now ${fmtDate(p.completed.date)}.${p.completed.mode === "link" ? "" : ` The PPE record's ${p.completed.mode === "add" ? "addition" : "date acquired"} moves with it, so depreciation starts the month after.`}${last && p.completed.mode !== "link" ? ` It can't be before the last billing (${fmtDate(last)}).` : ""}`,
+    const v = await confirmBox({ title: "Change date transferred", body: `Now ${fmtDate(p.completed.date)}.${["link", "subsidy"].includes(p.completed.mode) ? "" : ` The PPE record's ${p.completed.mode === "add" ? "addition" : "date acquired"} moves with it, so depreciation starts the month after.`}${last && p.completed.mode !== "link" ? ` It can't be before the last billing (${fmtDate(last)}).` : ""}`,
       fields: [{ name: "date", label: "Date transferred", type: "date", value: p.completed.date, required: true }], confirmText: "Save date" });
     if (v) busy(e.target, () => changeCipTransferDate(p.id, v.date), "Date transferred changed.").catch(() => {});
   });
@@ -160,14 +161,18 @@ function completeModal(p) {
   const targets = ppe.filter(a => ["active", "returned"].includes(a.status));
   const compOpts = a => { const g = specialGroup(a?.accountCode), c = COMPONENTS[g];
     return c ? opts(c.map(([k, l]) => [k, l]), g === "road" ? "pavement" : g === "buildings" ? "building" : "", g === "road" ? undefined : "No component") : ""; };
-  const modes = [["new", "A new PPE record"], ...(targets.length ? [["add", "An addition to an existing PPE record (road, building, plaza…)"]] : []), ["link", "Already in the registry — link its PPE record"]];
-  const m = openModal(`<h2>Complete → transfer to PPE</h2><p class="muted small">${esc(p.name)} — the ${money(total)} billed to date ${targets.length ? "becomes a new PPE record, or is added to the cost of an existing one (a road, building, plaza…)," : "becomes a new PPE record"} and this project closes. If it was transferred before PIMS, link it to its PPE record in the registry instead (its cost stays as recorded). This can't be undone here.</p>
+  const modes = [["new", "A new PPE record"], ...(targets.length ? [["add", "An addition to an existing PPE record (road, building, plaza…)"]] : []), ["link", "Already in the registry — link its PPE record"], ["subsidy", "A subsidy to a barangay or another LGU (not recorded as an asset)"]];
+  const m = openModal(`<h2>Complete → transfer to PPE</h2><p class="muted small">${esc(p.name)} — the ${money(total)} billed to date ${targets.length ? "becomes a new PPE record, or is added to the cost of an existing one (a road, building, plaza…)," : "becomes a new PPE record"} and this project closes. If it was transferred before PIMS, link it to its PPE record in the registry instead (its cost stays as recorded); if it was built for a barangay or another LGU, transfer it as a subsidy (not recorded as PPE). This can't be undone here.</p>
     <form class="grid g2" id="cf">
       <div class="spanall"><label>Transfer as</label><select name="mode">${opts(modes, "new")}</select></div>
       <div class="spanall" data-link hidden><label class="req">PPE record in the registry</label>
         <input type="search" id="lq" placeholder="Search…" aria-label="Search the PPE records" style="margin-bottom:.35rem">
         <select name="linkAssetId" aria-label="PPE record in the registry">${opts(ppe.map(assetOpt), "", "Choose its PPE record")}</select>
         <div class="xs muted">Records with the same cost as the billed total (${money(total)}) or a similar name are listed first.</div></div>
+      <div class="spanall" data-sub hidden><label class="req">Given to (barangay or LGU)</label><input name="recipient" aria-label="Given to (barangay or LGU)">
+        <div class="xs muted">The ${money(total)} is not recorded as PPE: the project closes as a subsidy to them.</div></div>
+      <div data-sub hidden><label>Reference (JEV, DV or deed no.)</label><input name="ref"></div>
+      <div data-sub hidden><label>Remarks</label><input name="remarks"></div>
       ${targets.length ? `
         <div class="spanall" data-add hidden><label class="req">PPE record to add to</label>
           <input type="search" id="tq" placeholder="Search…" aria-label="Search the PPE records to add to" style="margin-bottom:.35rem">
@@ -191,10 +196,10 @@ function completeModal(p) {
   f.mode.onchange = () => {
     const md = f.mode.value;
     const sep = md === "add" && f.depr?.value === "separately";
-    $$("[data-add]", m).forEach(x => { x.hidden = md !== "add"; }); $$("[data-new]", m).forEach(x => { x.hidden = md !== "new" && !(sep && x.hasAttribute("data-sep")); }); $$("[data-link]", m).forEach(x => { x.hidden = md !== "link"; });
-    $("[data-date]", m).textContent = md === "link" ? "Date transferred" : "Date completed";
+    $$("[data-add]", m).forEach(x => { x.hidden = md !== "add"; }); $$("[data-new]", m).forEach(x => { x.hidden = md !== "new" && !(sep && x.hasAttribute("data-sep")); }); $$("[data-link]", m).forEach(x => { x.hidden = md !== "link"; }); $$("[data-sub]", m).forEach(x => { x.hidden = md !== "subsidy"; });
+    $("[data-date]", m).textContent = md === "link" || md === "subsidy" ? "Date transferred" : "Date completed";
     if (md === "link" && f.linkAssetId.value) f.date.value = S.d.assets.find(a => a.id === f.linkAssetId.value)?.dateAcquired || f.date.value;
-    sub.textContent = md === "link" ? "Link and close the project" : `Transfer ${money(total)} to PPE`;
+    sub.textContent = md === "link" ? "Link and close the project" : md === "subsidy" ? `Transfer ${money(total)} as a subsidy` : `Transfer ${money(total)} to PPE`;
   };
   // the search narrows the list; choosing a record takes its date acquired as the date transferred
   $("#lq", m).oninput = () => { const q = $("#lq", m).value.trim().toLowerCase(), cur = f.linkAssetId.value;
@@ -227,8 +232,8 @@ function completeModal(p) {
     }
     $("#cm", m).textContent = "";
     busy(e.submitter, async () => {
-      try { const aid = await completeCip(p.id, v); m.close(); location.hash = `#/assets/${aid}`; } catch (err) { $("#cm", m).textContent = err.message; throw err; }
-    }, v.mode === "link" ? "Linked to its PPE record; the project is closed." : "Transferred to PPE.").catch(() => {});
+      try { const aid = await completeCip(p.id, v); m.close(); if (aid) location.hash = `#/assets/${aid}`; } catch (err) { $("#cm", m).textContent = err.message; throw err; }
+    }, v.mode === "link" ? "Linked to its PPE record; the project is closed." : v.mode === "subsidy" ? "Transferred as a subsidy; the project is closed." : "Transferred to PPE.").catch(() => {});
   };
 }
 

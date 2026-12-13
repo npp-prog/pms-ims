@@ -473,7 +473,8 @@ export function cipLedgerHtml(p, billingTotal) {
     <table class="pt"><thead><tr><th rowspan="2">Date</th><th rowspan="2">Ref.</th><th rowspan="2">Particulars</th><th rowspan="2">Costs By Contract</th><th colspan="5">Costs By Administration</th><th rowspan="2">Total Balance</th><th rowspan="2">Transfers / Adjustments</th></tr>
       <tr><th>Direct Materials</th><th>Direct Labor</th><th>Overhead</th><th>Consultancy</th><th>Others</th></tr></thead>
       <tbody>${rows}${blanks(10 - (p.billings || []).length, 11)}</tbody></table>
-    ${p.completed ? `<div class="pf-ref">Transferred to PPE on ${fmtDate(p.completed.date)} — account ${esc(p.completed.accountCode)} ${esc(accountName(p.completed.accountCode))}, ${num(p.completed.total)}.</div>` : ""}</div>`;
+    ${p.completed?.mode === "subsidy" ? `<div class="pf-ref">Transferred on ${fmtDate(p.completed.date)} as a subsidy to ${esc(p.completed.recipient)}, ${num(p.completed.total)}${p.completed.ref ? ` (Ref. ${esc(p.completed.ref)})` : ""}; not recorded as PPE.</div>`
+      : p.completed ? `<div class="pf-ref">Transferred to PPE on ${fmtDate(p.completed.date)} — account ${esc(p.completed.accountCode)} ${esc(accountName(p.completed.accountCode))}, ${num(p.completed.total)}.</div>` : ""}</div>`;
 }
 
 /** History of Repair for one item: every job order, oldest first, with a grand total. */

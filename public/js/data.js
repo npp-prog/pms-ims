@@ -1598,7 +1598,8 @@ export function deleteBilling(projectId, billingId) {
 const uidLocal = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
 /** Complete → transfer to PPE: the billed total becomes a new PPE record (split into building / road components
- *  when given), or — for roads — is added to an existing road as an addition dated the completion date. */
+ *  when given), or is added to an existing PPE record (road, building, plaza…): either to its cost, depreciated together
+ *  with it, or as a record of its own attached to it (parentAssetId), with its own useful life (f.separate). */
 export function completeCip(id, f) {
   return wrap(async () => {
     if (!f.date) throw fail("Enter the date completed.");
@@ -1606,7 +1607,7 @@ export function completeCip(id, f) {
     const addTo = f.mode === "add" && f.targetAssetId;
     if (f.mode === "add" && !f.targetAssetId) throw fail("Choose the PPE record to add to.");
     if (!addTo && !ppeAccount(f.accountCode)) throw fail("Choose the PPE account.");
-    let assetId = null;
+    let assetId = null, parent = null, target = null;
     await runTransaction(db, async tx => {
       const pref = doc(db, "cipProjects", id); const p = (await tx.get(pref)).data();
       if (p.status === "completed") throw fail("Already transferred.");
@@ -1619,6 +1620,11 @@ export function completeCip(id, f) {
         if (a.status === "disposed" || a.status === "cancelled") throw fail("That item is disposed.");
         if (a.fund !== p.fund) throw fail("That PPE record is in another fund.");
         if (a.itemType !== "ppe") throw fail("Choose a PPE record.");
+        if (f.separate === "1") parent = { id: aref.id, ref: aref, ...a };
+        else target = { aref, a };
+      }
+      if (target) {
+        const { aref, a } = target;
         const comp = f.component || (specialGroup(a.accountCode) === "road" ? "pavement" : "");
         const components = { ...(a.components || {}) };
         if (comp) components[comp] = round2((Number(components[comp]) || 0) + total);
@@ -1630,21 +1636,26 @@ export function completeCip(id, f) {
         return;
       }
       const aref = doc(collection(db, "assets")); assetId = aref.id;
+      // an addition depreciated separately: a record of its own on the same account, where the record it is attached to is
+      if (parent) Object.assign(f, { accountCode: parent.accountCode, location: parent.location || parent.holder?.office || "", holder: parent.holder?.name || "", components: null, special: null });
       const life = Number(f.life) || defaultLife(f.accountCode);
       const components = cleanComponents(f.components);
       if (components && Math.abs(Object.values(components).reduce((t, v) => t + v, 0) - total) >= 0.01) throw fail(`The components must add up to the billed total (${total}).`);
       tx.set(aref, {
-        fund: p.fund, itemType: "ppe", accountCode: f.accountCode, propertyNo: str(f.propertyNo), description: p.name, specs: `Transferred from CIP ${p.cipNo}${p.contractor ? ` · ${p.contractor}` : ""}`,
+        fund: p.fund, itemType: "ppe", accountCode: f.accountCode, propertyNo: str(f.propertyNo), description: p.name,
+        specs: `${parent ? `Addition to ${parent.propertyNo || parent.description} · ` : ""}Transferred from CIP ${p.cipNo}${p.contractor ? ` · ${p.contractor}` : ""}`,
+        ...(parent ? { parentAssetId: parent.id } : {}),
         unit: "lot", qty: 1, unitCost: total, cost: total, residualValue: f.residual !== "" && f.residual != null ? round2(f.residual) : residualOf(f.accountCode, total, components),
         usefulLifeYears: life, estimatedLife: "", depreciable: !!ppeAccount(f.accountCode).depreciable && life > 0, dateAcquired: f.date,
-        holder: { name: str(f.holder), position: "", office: str(f.location || p.location) }, custodianUid: "", location: str(f.location || p.location),
+        holder: parent ? { ...(parent.holder || {}) } : { name: str(f.holder), position: "", office: str(f.location || p.location) }, custodianUid: parent?.custodianUid || "", location: str(f.location || p.location),
         status: "active", condition: "Serviceable", source: { kind: "cip", docId: id, number: p.cipNo }, depBaseline: null, disposal: null,
         components, special: cleanSpecial(f.special), revaluations: [], adjustments: [],
         history: [stamp(`Transferred from CIP ${p.cipNo} (${p.billings.length} billings)`)], createdAt: serverTimestamp(), updatedAt: serverTimestamp()
       });
-      tx.update(pref, { status: "completed", completed: { date: f.date, assetId: aref.id, accountCode: f.accountCode, total, mode: "new", by: me() }, updatedAt: serverTimestamp() });
+      if (parent) tx.update(parent.ref, { history: [...(parent.history || []), stamp(`Addition from CIP ${p.cipNo}: ${total}`, "depreciated separately as its own record")], updatedAt: serverTimestamp() });
+      tx.update(pref, { status: "completed", completed: { date: f.date, assetId: aref.id, accountCode: f.accountCode, total, mode: "new", ...(parent ? { parentAssetId: parent.id } : {}), by: me() }, updatedAt: serverTimestamp() });
     });
-    audit("cip_complete", "cip", id, { assetId, mode: addTo ? "add" : "new" });
+    audit("cip_complete", "cip", id, { assetId, mode: parent ? "add-separate" : addTo ? "add" : "new" });
     return assetId;
   });
 }

@@ -72,7 +72,7 @@ export function detail(main, [id]) {
   const billings = (p.billings || []).slice().sort((a, b) => String(a.date).localeCompare(String(b.date)));
   main.innerHTML = `<div class="page-head"><div><h1>${esc(p.name)}</h1><p>CIP No. ${esc(p.cipNo)} · ${esc(accountName(p.accountCode))} · ${esc(fundName(p.fund))}</p></div><div class="btn-row">${badge(st)}</div></div>
     ${p.completed?.mode === "link" ? `<div class="notice ok">Transferred to PPE on ${fmtDate(p.completed.date)} — linked to its PPE record already in the registry (${esc(p.completed.accountCode)} ${esc(accountName(p.completed.accountCode))}); its cost was left as recorded. <a href="#/assets/${esc(p.completed.assetId)}">Open the PPE record</a></div>`
-      : p.completed ? `<div class="notice ok">Transferred to PPE on ${fmtDate(p.completed.date)} — ${money(p.completed.total)} to ${esc(p.completed.accountCode)} ${esc(accountName(p.completed.accountCode))}. <a href="#/assets/${esc(p.completed.assetId)}">Open the PPE record</a></div>` : ""}
+      : p.completed ? `<div class="notice ok">Transferred to PPE on ${fmtDate(p.completed.date)} — ${money(p.completed.total)} to ${esc(p.completed.accountCode)} ${esc(accountName(p.completed.accountCode))}${p.completed.parentAssetId ? (pa => `, as an addition to <a href="#/assets/${esc(p.completed.parentAssetId)}">${esc(pa?.propertyNo || pa?.description || "its PPE record")}</a> depreciated separately`)(S.d.assets.find(a => a.id === p.completed.parentAssetId)) : p.completed.mode === "add" ? ", added to the cost of its PPE record" : ""}. <a href="#/assets/${esc(p.completed.assetId)}">Open the PPE record</a></div>` : ""}
     ${p.completed && can("manageCip") ? `<div class="btn-row" style="margin:-.4rem 0 1rem"><button class="btn sm" id="tdate">Change date transferred</button>${(p.completed.dateChanges || []).length ? `<span class="xs muted">Changed from ${esc(p.completed.dateChanges.at(-1).from)} by ${esc(p.completed.dateChanges.at(-1).by)}</span>` : ""}</div>` : ""}
     <div class="stats"><div class="stat"><span class="n">${money(cipTotal(p))}</span><span class="l">Billed to date</span></div>
       <div class="stat"><span class="n">${p.projectCost ? money(p.projectCost) : "—"}</span><span class="l">Project cost</span></div>
@@ -167,13 +167,14 @@ function completeModal(p) {
         <div class="spanall" data-add hidden><label class="req">PPE record to add to</label>
           <input type="search" id="tq" placeholder="Search…" aria-label="Search the PPE records to add to" style="margin-bottom:.35rem">
           <select name="targetAssetId" aria-label="PPE record to add to">${opts(targets.map(assetOpt), "", "Choose the PPE record")}</select>
-          <div class="xs muted">The ${money(total)} is added to its cost as an addition dated the date completed; it is depreciated with it from the month after.</div></div>
+          <div class="xs muted" data-hint>The ${money(total)} is added to its cost as an addition dated the date completed; it is depreciated with it from the month after.</div></div>
+        <div class="spanall" data-add hidden><label>Depreciate it</label><select name="depr">${opts([["together", "Together with it — added to its cost"], ["separately", "Separately — a record of its own, attached to it, with its own useful life"]], "together")}</select></div>
         <div data-add data-comp hidden><label>Component</label><select name="component"></select></div>` : ""}
       <div class="spanall" data-new><label class="req">PPE account</label><select name="accountCode">${accountOpts(PPE_ACCOUNTS.filter(a => a[3]), code)}</select></div>
       <div><label class="req" data-date>Date completed</label><input type="date" name="date" value="${manilaToday()}"></div>
-      <div data-new><label>Property No.</label><input name="propertyNo"></div>
-      <div data-new><label>Useful life (years)</label><input type="number" min="0" step="1" name="life" value="${defaultLife(code)}"></div>
-      <div data-new><label>Residual value (₱)</label><input type="number" min="0" step="0.01" name="residual" value="${residualFor(code, total)}"><div class="xs muted">Leave blank to compute it.</div></div>
+      <div data-new data-sep><label>Property No.</label><input name="propertyNo"></div>
+      <div data-new data-sep><label>Useful life (years)</label><input type="number" min="0" step="1" name="life" value="${defaultLife(code)}"></div>
+      <div data-new data-sep><label>Residual value (₱)</label><input type="number" min="0" step="0.01" name="residual" value="${residualFor(code, total)}"><div class="xs muted">Leave blank to compute it.</div></div>
       <div data-new><label>Location / office</label><input name="location" value="${esc(p.location || "")}"></div>
       <div data-new><label>Accountable officer</label><input name="holder" value="${esc(settings().signatories.propertyCustodian || "")}"></div>
       <div class="spanall grid g2" data-new id="cpc" style="margin:0">${compFields(code)}</div>
@@ -184,7 +185,8 @@ function completeModal(p) {
   const sub = $("button[type=submit]", m);
   f.mode.onchange = () => {
     const md = f.mode.value;
-    $$("[data-add]", m).forEach(x => { x.hidden = md !== "add"; }); $$("[data-new]", m).forEach(x => { x.hidden = md !== "new"; }); $$("[data-link]", m).forEach(x => { x.hidden = md !== "link"; });
+    const sep = md === "add" && f.depr?.value === "separately";
+    $$("[data-add]", m).forEach(x => { x.hidden = md !== "add"; }); $$("[data-new]", m).forEach(x => { x.hidden = md !== "new" && !(sep && x.hasAttribute("data-sep")); }); $$("[data-link]", m).forEach(x => { x.hidden = md !== "link"; });
     $("[data-date]", m).textContent = md === "link" ? "Date transferred" : "Date completed";
     if (md === "link" && f.linkAssetId.value) f.date.value = S.d.assets.find(a => a.id === f.linkAssetId.value)?.dateAcquired || f.date.value;
     sub.textContent = md === "link" ? "Link and close the project" : `Transfer ${money(total)} to PPE`;
@@ -195,9 +197,14 @@ function completeModal(p) {
   f.linkAssetId.onchange = () => { const a = S.d.assets.find(x => x.id === f.linkAssetId.value); if (a?.dateAcquired) f.date.value = a.dateAcquired; };
   if (f.targetAssetId) {
     // the component list follows the record chosen (roads, buildings and other structures have components)
-    const comp = () => { const a = S.d.assets.find(x => x.id === f.targetAssetId.value), o = compOpts(a);
-      f.component.innerHTML = o; $("[data-comp]", m).hidden = f.mode.value !== "add" || !o; };
+    const comp = () => { const a = S.d.assets.find(x => x.id === f.targetAssetId.value), o = compOpts(a), sep = f.depr.value === "separately";
+      f.component.innerHTML = o; $("[data-comp]", m).hidden = f.mode.value !== "add" || !o || sep;
+      // depreciated separately: its own useful life and residual value, on the account of the record it is attached to
+      $("[data-hint]", m).textContent = sep ? `The ${money(total)} becomes a PPE record of its own on the same account, attached to this one, depreciated over its own useful life from the month after the date completed.`
+        : `The ${money(total)} is added to its cost as an addition dated the date completed; it is depreciated with it from the month after.`;
+      if (a && sep) { f.life.value = defaultLife(a.accountCode); f.residual.value = residualFor(a.accountCode, total); } };
     f.targetAssetId.onchange = comp;
+    f.depr.onchange = () => f.mode.onchange();
     const prev = f.mode.onchange; f.mode.onchange = () => { prev(); comp(); };
     $("#tq", m).oninput = () => { const q = $("#tq", m).value.trim().toLowerCase(), cur = f.targetAssetId.value;
       f.targetAssetId.innerHTML = opts(targets.filter(a => a.id === cur || !q || `${a.propertyNo} ${a.description} ${a.accountCode} ${a.cost} ${a.location || ""}`.toLowerCase().includes(q)).map(assetOpt), cur, "Choose the PPE record"); comp(); };
@@ -206,6 +213,7 @@ function completeModal(p) {
   f.onsubmit = e => {
     e.preventDefault();
     const v = Object.fromEntries(new FormData(f).entries());
+    if (v.mode === "add" && v.depr === "separately") { v.separate = "1"; Object.keys(v).filter(k => k.startsWith("cp_")).forEach(k => delete v[k]); }
     const components = {};
     for (const [k, x] of Object.entries(v)) if (k.startsWith("cp_") && x !== "") components[k.slice(3)] = Number(x);
     if (Object.keys(components).length) {

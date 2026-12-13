@@ -264,6 +264,11 @@ function linkedDocsCard(a) {
   for (const m of S.d.movements.filter(x => (x.lines || []).some(l => l.assetId === a.id)).sort((x, y) => String(x.date).localeCompare(String(y.date))))
     rows.push([esc(String(m.docType || m.kind).toUpperCase()), `<a href="#/movements/${esc(m.id)}">${esc(m.number)}</a>${m.date ? `<span class="xs muted"> · ${fmtDate(m.date)}</span>` : ""}`,
       m.status === "cancelled" ? `<span class="badge">Cancelled</span>` : m.needsPosting ? jev(m.posting) : ""]);
+  // an addition depreciated separately: the record it is attached to; on that record, its additions
+  const parent = a.parentAssetId && assetById(a.parentAssetId);
+  if (parent) rows.push(["PART OF", `<a href="#/assets/${esc(parent.id)}">${esc(parent.propertyNo || "—")}</a> <span class="xs muted">· ${esc(parent.description)}</span>`, `<span class="small">An addition, depreciated separately</span>`]);
+  for (const c of S.d.assets.filter(x => x.parentAssetId === a.id && x.status !== "cancelled"))
+    rows.push(["ADDITION", `<a href="#/assets/${esc(c.id)}">${esc(c.propertyNo || c.description)}</a> <span class="xs muted">· ${money(c.cost)} · ${fmtDate(c.dateAcquired)}</span>`, `<span class="small">Depreciated separately</span>`]);
   const cips = (S.d.cip || []).filter(p => (a.source?.kind === "cip" && a.source.docId === p.id) || p.completed?.assetId === a.id);
   for (const p of cips) rows.push(["CIP", `<a href="#/cip/${esc(p.id)}">${esc(p.cipNo)}</a><div class="xs muted">${esc(p.name)}</div>`, p.completed ? `<span class="small">${p.completed.mode === "link" ? "Linked" : "Transferred"} ${fmtDate(p.completed.date)}</span>` : ""]);
   return `<div class="card"><h3>Linked documents</h3>${rows.length ? `<ul class="linked-docs">${rows.map(([t, n, p]) => `<li><span class="ld-type">${t}</span><div class="ld-body"><div>${n}</div>${p ? `<div class="ld-post">${p}</div>` : ""}</div></li>`).join("")}</ul>`

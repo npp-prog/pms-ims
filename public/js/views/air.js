@@ -75,7 +75,7 @@ export function inspectQueue(main) {
 }
 inspectQueue.deps = ["r:airs", "fund"];
 
-/* Your drafts (on New Delivery Report): one row each, newest first, with what is still to attach; 5 shown, then Show all. */
+/* Your drafts (below the New Delivery Report form): one row each, newest first, with what is still to attach; 5 shown, then Show all. */
 function draftsCard() {
   const dr = S.d.airs.filter(x => x.endUserUid === S.user.uid && x.status === "draft")
     .sort((x, y) => String(y.date).localeCompare(String(x.date)) || String(y.supplier).localeCompare(String(x.supplier)));
@@ -86,7 +86,7 @@ function draftsCard() {
       <td class="m-meta">${fmtDate(x.date)}</td><td class="m-meta">${n} item${n === 1 ? "" : "s"}</td><td class="right m-meta">${money(linesTotal(x.lines || []))}</td>
       <td class="m-st">${miss.length ? `<span class="badge b-warn">No ${esc(miss.join(" or "))}</span>` : `<span class="badge b-ok">Ready to submit</span>`}</td>
       <td class="right"><a class="btn sm" href="#/airs/${esc(x.id)}" onclick="event.stopPropagation()">Open</a></td></tr>`; };
-  return `<div class="card" id="drafts"><div class="card-head"><h3>Your drafts (${dr.length})</h3></div>
+  return `<div class="card" id="drafts" style="margin-top:1rem"><div class="card-head"><h3>Your drafts (${dr.length})</h3></div>
     <p class="xs muted" style="margin-top:-.3rem">Open one to attach its photo and invoice, then submit it to the GSO.</p>
     <div class="table-wrap"><table class="m-cards"><thead><tr><th>Supplier</th><th>Delivery date</th><th>Items</th><th class="right">Amount</th><th>Still needed</th><th></th></tr></thead>
     <tbody>${dr.map(row).join("")}</tbody></table></div>
@@ -107,7 +107,6 @@ export function form(main, [id]) {
   const missing = gso ? [] : a ? airMissingFiles(a.id) : ["photo", "invoice"];
   main.innerHTML = `<div class="page-head"><div><h1>${gso ? (a.airNo ? `Edit AIR ${esc(a.airNo)}` : "Edit Delivery Report") : a ? "Edit Delivery Report" : "New Delivery Report"}</h1></div></div>
     ${gso ? `<div class="notice info">You are editing ${a.airNo ? "this AIR" : "this Delivery Report"} as the GSO: every entry can be corrected${fixed ? ". It is inspected, so its items keep their classes (their account can be changed within the class) and cannot be added or removed" : ""}. Its status${a.airNo ? ", AIR No." : ""} and fund stay as they are.${issuedDocs.length ? `<br><b>Issued on ${esc(issuedDocs.map(d => `${d.docType.toUpperCase()} ${d.number}`).join(", "))}:</b> your changes are carried to ${issuedDocs.length === 1 ? "it" : "them"} and to the property records made from ${issuedDocs.length === 1 ? "it" : "them"} when you save. The quantity of an item already issued stays, and a new unit cost may not change its class (PPE / semi-expendable): for those, cancel and re-issue the document.` : ""}</div>` : ""}
-    ${!a ? draftsCard() : ""}
     ${a?.status === "returned" && a.gsoRemarks ? `<div class="notice bad"><b>Returned by the GSO:</b> ${esc(a.gsoRemarks)}</div>` : ""}
     <form id="af" class="card" novalidate>
       <div class="grid g4">
@@ -128,7 +127,7 @@ export function form(main, [id]) {
         <tfoot><tr><td colspan="7" class="right">Total</td><td class="tot" id="ltot"></td><td colspan="2"></td></tr></tfoot></table></div>
       ${fixed ? "" : `<button type="button" class="btn sm" id="add" style="margin-top:.6rem">+ Add item</button>`}
       <div class="form-msg err" id="msg"></div>
-      ${missing.length ? `<div class="notice warn" style="margin-top:.8rem">No ${missing.join(" or ")} attached yet. Save it as a draft and finish it later (Your drafts, at the top of New Delivery Report), or save and attach the photo and the invoice on its page now, then submit it to the GSO.</div>` : ""}
+      ${missing.length ? `<div class="notice warn" style="margin-top:.8rem">No ${missing.join(" or ")} attached yet. Save it as a draft and finish it later (Your drafts, below this form), or save and attach the photo and the invoice on its page now, then submit it to the GSO.</div>` : ""}
       ${gso ? `<div class="modal-actions"><a class="btn" href="#/airs/${esc(a.id)}">Cancel</a><button type="submit" class="btn primary">Save changes</button></div>` : `<div class="modal-actions">
         ${a?.status === "draft" ? `<button type="button" class="btn danger" id="del">Delete draft</button>` : ""}
         <a class="btn" href="#/airs">Cancel</a>
@@ -136,7 +135,8 @@ export function form(main, [id]) {
           : `<button type="button" class="btn" id="draft">Save as draft</button>
         <button type="submit" class="btn primary">${a?.status === "returned" ? "Resubmit to GSO" : "Submit to GSO"}</button>`}
       </div>`}
-    </form>`;
+    </form>
+    ${!a ? draftsCard() : ""}`;
   // items already accepted before: typing a known description fills its Item No. (and unit / type when empty)
   let catalog = null, catSrc = null;
   const lists = () => {

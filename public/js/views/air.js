@@ -89,6 +89,7 @@ export function form(main, [id]) {
   const missing = gso ? [] : a ? airMissingFiles(a.id) : ["photo", "invoice"];
   main.innerHTML = `<div class="page-head"><div><h1>${gso ? (a.airNo ? `Edit AIR ${esc(a.airNo)}` : "Edit Delivery Report") : a ? "Edit Delivery Report" : "New Delivery Report"}</h1></div></div>
     ${gso ? `<div class="notice info">You are editing ${a.airNo ? "this AIR" : "this Delivery Report"} as the GSO: every entry can be corrected${fixed ? ". It is inspected, so its items keep their classes (their account can be changed within the class) and cannot be added or removed" : ""}. Its status${a.airNo ? ", AIR No." : ""} and fund stay as they are.${issuedDocs.length ? `<br><b>Issued on ${esc(issuedDocs.map(d => `${d.docType.toUpperCase()} ${d.number}`).join(", "))}:</b> your changes are carried to ${issuedDocs.length === 1 ? "it" : "them"} and to the property records made from ${issuedDocs.length === 1 ? "it" : "them"} when you save. The quantity of an item already issued stays, and a new unit cost may not change its class (PPE / semi-expendable): for those, cancel and re-issue the document.` : ""}</div>` : ""}
+    ${!a ? (dr => dr.length ? `<div class="notice info"><b>Your drafts — attach the photo and invoice, then submit:</b> ${dr.map(x => `<a href="#/airs/${esc(x.id)}">${esc(x.supplier || "Delivery Report")} (${fmtDate(x.date)}${x.lines?.length ? `, ${x.lines.length} item${x.lines.length === 1 ? "" : "s"}` : ""})</a>`).join(" · ")}</div>` : "")(S.d.airs.filter(x => x.endUserUid === S.user.uid && x.status === "draft").sort((x, y) => String(y.date).localeCompare(String(x.date)))) : ""}
     ${a?.status === "returned" && a.gsoRemarks ? `<div class="notice bad"><b>Returned by the GSO:</b> ${esc(a.gsoRemarks)}</div>` : ""}
     <form id="af" class="card" novalidate>
       <div class="grid g4">
@@ -109,11 +110,11 @@ export function form(main, [id]) {
         <tfoot><tr><td colspan="7" class="right">Total</td><td class="tot" id="ltot"></td><td colspan="2"></td></tr></tfoot></table></div>
       ${fixed ? "" : `<button type="button" class="btn sm" id="add" style="margin-top:.6rem">+ Add item</button>`}
       <div class="form-msg err" id="msg"></div>
-      ${missing.length ? `<div class="notice warn" style="margin-top:.8rem">No ${missing.join(" or ")} attached yet. Save the Delivery Report, attach the photo and the invoice on its page, then submit it to the GSO.</div>` : ""}
+      ${missing.length ? `<div class="notice warn" style="margin-top:.8rem">No ${missing.join(" or ")} attached yet. Save it as a draft and finish it later (your drafts are listed at the top of New Delivery Report), or save and attach the photo and the invoice on its page now, then submit it to the GSO.</div>` : ""}
       ${gso ? `<div class="modal-actions"><a class="btn" href="#/airs/${esc(a.id)}">Cancel</a><button type="submit" class="btn primary">Save changes</button></div>` : `<div class="modal-actions">
         ${a?.status === "draft" ? `<button type="button" class="btn danger" id="del">Delete draft</button>` : ""}
         <a class="btn" href="#/airs">Cancel</a>
-        ${missing.length ? `<button type="button" class="btn primary" id="draft">Save and attach the photo &amp; invoice</button>`
+        ${missing.length ? `<button type="button" class="btn" id="draftonly">Save as draft</button><button type="button" class="btn primary" id="draft">Save and attach the photo &amp; invoice</button>`
           : `<button type="button" class="btn" id="draft">Save as draft</button>
         <button type="submit" class="btn primary">${a?.status === "returned" ? "Resubmit to GSO" : "Submit to GSO"}</button>`}
       </div>`}
@@ -182,7 +183,7 @@ export function form(main, [id]) {
   lb.addEventListener("click", e => { if (!e.target.closest("[data-rm]")) return; lines.splice(+e.target.closest("tr").dataset.i, 1); if (!lines.length) lines.push({ id: uid(), kind: "equipment", qty: 1 }); draw(); });
   $("#add", main) && ($("#add", main).onclick = () => { lines.push({ id: uid(), kind: lines.at(-1)?.kind || "equipment", unit: lines.at(-1)?.unit || "", qty: 1 }); draw(); });
   const collect = () => ({ ...Object.fromEntries(new FormData($("#af", main)).entries()), ...(a?.airNo || gso ? { fund: a.fund } : {}), lines: lines.filter(l => String(l.description || "").trim() || Number(l.unitCost)) });
-  const save = (btn, submit) => {
+  const save = (btn, submit, back) => {
     const data = collect();
     const msg = $("#msg", main);
     msg.textContent = ""; msg.setAttribute("role", "alert");
@@ -196,12 +197,18 @@ export function form(main, [id]) {
         let carried = [];
         const newId = gso ? (carried = await gsoEditAir(a.id, data), a.id) : await saveAir(a?.id, data, submit);
         clean(); toast(gso ? `Changes saved${carried.length ? ` — also on ${carried.join(", ")} and their property records` : ""}.` : submit ? "Delivery Report submitted to the GSO for inspection." : "Draft saved.", "ok");
-        location.hash = `#/airs/${newId}`;
+        if (back) {
+          // the fresh form lists the drafts: wait (briefly) for the one just saved to arrive
+          for (let i = 0; i < 30 && !S.d.airs.some(x => x.id === newId); i++) await new Promise(r => setTimeout(r, 100));
+          if (location.hash === "#/airs/new") { form(main, []); main.scrollIntoView?.({ block: "start" }); window.scrollTo(0, 0); } else location.hash = "#/airs/new";
+        } else location.hash = `#/airs/${newId}`;
       } catch (e) { show([e.message]); throw e; }
     }).catch(() => {});
   };
   $("#af", main).onsubmit = e => { e.preventDefault(); if (gso) return save(e.submitter || $("[type=submit]", main), false); if (missing.length) return save($("#draft", main), false); save(e.submitter || $("[type=submit]", main), true); };
   $("#draft", main) && ($("#draft", main).onclick = e => save(e.target, false));
+  // a draft kept for later (its photo and invoice attached when they are at hand): a fresh form, the drafts listed on top
+  $("#draftonly", main) && ($("#draftonly", main).onclick = e => save(e.target, false, true));
   $("#del", main) && ($("#del", main).onclick = async e => {
     if (!(await confirmBox({ title: "Delete this draft Delivery Report?", body: "This cannot be undone.", confirmText: "Delete", danger: true }))) return;
     busy(e.target, async () => { await deleteAir(a.id); clean(); location.hash = "#/airs"; }, "Draft deleted.").catch(() => {});

@@ -6,7 +6,7 @@ import {
 } from "../ui.js";
 import { FUNDS, fundName, CATEGORIES, ACCOUNTS_BY_CATEGORY, accountName } from "../core/catalog.js";
 import { numberingFor, buildItemCatalog, findItem, AIR_STATUS, suggestCategory, lineAmount, linesTotal, remainingQty, postingSummary, stockCards, validateAir, suggestStockNo } from "../core/logic.js";
-import { saveAir, deleteAir, approveAir, returnAir, airMissingFiles, cancelAir, changeAirFund, correctAir, gsoCanEditAir, gsoEditAir, changeAirAccounts } from "../data.js";
+import { saveAir, deleteAir, approveAir, returnAir, airMissingFiles, cancelAir, cancelAirAll, airCancelBlockers, changeAirFund, correctAir, gsoCanEditAir, gsoEditAir, changeAirAccounts } from "../data.js";
 import { printForm, airHtml } from "../print.js";
 import { mountDms } from "../dms.js";
 import { attachmentsCard } from "./attachments.js";
@@ -304,6 +304,7 @@ export function detail(main, [id]) {
           ${can("issue") && a.status === "approved" ? `<a class="btn sm primary" href="#/issue/${a.id}">Issue PAR / ICS / RIS</a>` : ""}
           ${can("issue") && ["approved", "issued"].includes(a.status) && !a.posting?.posted && !docs.some(d => d.status !== "cancelled" && d.posting?.posted) ? `<button class="btn sm" id="fundair">Change fund</button>` : ""}
           ${can("issue") && a.status === "approved" && !a.posting?.posted && !docs.some(d => d.status !== "cancelled") ? `<button class="btn sm" id="fixair">Correct AIR</button><button class="btn sm danger" id="cxair">Cancel AIR</button>` : ""}
+          ${can("issue") && ["approved", "issued"].includes(a.status) && docs.some(d => d.status !== "cancelled") ? `<button class="btn sm danger" id="cxall">Cancel AIR and everything issued from it</button>` : ""}
           ${can("post") && issuedStage ? `<a class="btn sm" href="#/posting/air:${esc(a.id)}">Go to posting</a>` : ""}
         </div></div>
         ${toSubmit ? `<div class="notice ${missing.length ? "warn" : "ok"} drcheck" id="drcheck"><b>${missing.length ? "Before submitting to the GSO" : "Ready to submit"}</b>
@@ -384,6 +385,15 @@ export function detail(main, [id]) {
     const v = await confirmBox({ title: `Cancel AIR ${a.airNo}?`, body: "Nothing has been issued from it and Accounting has not posted it. It keeps its number, marked Cancelled.",
       fields: [{ name: "reason", label: "Reason", required: true }], confirmText: "Cancel AIR", danger: true });
     if (v) busy(e.target, () => cancelAir(a.id, v.reason), "AIR cancelled.").catch(() => {});
+  });
+  $("#cxall", main) && ($("#cxall", main).onclick = async e => {
+    const live = docs.filter(d => d.status !== "cancelled"), blockers = airCancelBlockers(a.id);
+    const list = `<ul>${live.map(d => `<li>${esc(d.docType.toUpperCase())} ${esc(d.number)} — ${esc(d.recipient?.name || d.office || "")}${d.airId !== a.id ? " <span class=\"xs muted\">(also draws from another AIR: its quantities go back there too)</span>" : ""}</li>`).join("")}</ul>`;
+    if (blockers.length) return confirmBox({ title: "Not yet: undo these first", body: `<p>AIR ${esc(a.airNo)} and its documents can be cancelled once these are undone:</p><ul>${blockers.map(b => `<li>${esc(b)}</li>`).join("")}</ul>`, confirmText: "OK" });
+    const v = await confirmBox({ title: `Cancel AIR ${a.airNo} and everything issued from it?`,
+      body: `<p>These are cancelled first, then the AIR:</p>${list}<p>Their property records are cancelled and leave the registry. Each keeps its number, marked Cancelled, and the numbers can be used again. This is for an AIR made in error.</p>`,
+      fields: [{ name: "reason", label: "Reason", required: true }], confirmText: "Cancel all", danger: true });
+    if (v) busy(e.target, async () => { const n = await cancelAirAll(a.id, v.reason); return n; }, `AIR ${a.airNo} and ${live.length} document${live.length === 1 ? "" : "s"} cancelled.`).catch(() => {});
   });
   $("#deld", main) && ($("#deld", main).onclick = async e => {
     if (!(await confirmBox({ title: "Delete this draft Delivery Report?", body: "This cannot be undone.", confirmText: "Delete", danger: true }))) return;

@@ -674,6 +674,38 @@ export function cancelAir(id, reason) {
   });
 }
 
+/** What stops the GSO cancelling an AIR together with every PAR / ICS / RIS issued from it (an AIR made in error):
+ *  anything Accounting posted (they unpost it first) and property that has moved since (reversed first). Empty = can go. */
+export function airCancelBlockers(id) {
+  const a = S.d.airs.find(x => x.id === id), out = [];
+  if (!a || !["approved", "issued"].includes(a.status)) return ["Only an inspected AIR (For Issuance or Fully Issued) can be cancelled."];
+  if (a.posting?.posted) out.push(`Accounting has posted the receipt of AIR ${a.airNo} (${a.posting.ref || "JEV"}): ask Accounting to unpost it.`);
+  for (const d of S.d.docs.filter(d => (d.airId === id || (d.sources || []).includes(id)) && d.status !== "cancelled")) {
+    const label = `${d.docType.toUpperCase()} ${d.number}`;
+    if (d.posting?.posted) out.push(d.docType === "ris" ? `${label} is posted with its RSMI: ask Accounting to unpost the RSMI (Reports → RSMI).` : `${label} is posted by Accounting (${d.posting.ref || "JEV"}): ask Accounting to unpost it.`);
+    const moved = d.lines.filter(l => l.assetId).map(l => S.d.assets.find(x => x.id === l.assetId))
+      .filter(x => x && (x.status !== "active" || (x.history || []).length > 1));
+    if (moved.length) out.push(`${label}: ${moved.map(x => x.propertyNo || x.description).join(", ")} ${moved.length === 1 ? "was" : "were"} transferred, returned, disposed or changed since: reverse that first.`);
+  }
+  return out;
+}
+
+/** The GSO cancels an AIR made in error together with everything issued from it: each PAR / ICS / RIS is cancelled as on
+ *  its own page (its property records cancelled, its number free again), then the AIR. Refused while anything is posted
+ *  or property has moved (airCancelBlockers); a stop partway is safe to run again (the cancelled ones are skipped). */
+export async function cancelAirAll(id, reason) {
+  reason = String(reason || "").trim();
+  if (!reason) throw new Error("Enter the reason for cancelling.");
+  const blockers = airCancelBlockers(id);
+  if (blockers.length) throw new Error(blockers.join(" "));
+  const live = S.d.docs.filter(d => (d.airId === id || (d.sources || []).includes(id)) && d.status !== "cancelled");
+  for (const d of live) await cancelDoc(d.id, `${reason} (AIR cancelled with its documents)`);
+  // the AIR's own cancel reads the documents from the live lists: wait (briefly) for the cancellations to arrive
+  for (let i = 0; i < 30 && S.d.docs.some(d => live.some(x => x.id === d.id) && d.status !== "cancelled"); i++) await new Promise(r => setTimeout(r, 100));
+  await cancelAir(id, reason);
+  return live.length;
+}
+
 /* ---------------- Accounting posting ---------------- */
 /** kind: "air" (the receipt of supplies) or "doc" (a PAR / ICS / RIS). */
 export function setPosting(kind, id, posting) {

@@ -68,7 +68,7 @@ export function dashboard(main) {
   main.innerHTML = `
     <div class="home-head">${avatar(S.account, "lg")}<div><h1>${greeting()}${name ? `, ${esc(name)}` : ""}</h1>
       <p>${[ROLE_NAMES[r] || "", S.account?.office && S.account.office !== ROLE_NAMES[r] ? S.account.office : "", fundName(S.fund)].filter(Boolean).map(esc).join(" · ")}</p></div>
-      <div class="btn-row home-acts">${r === "enduser" ? `<a class="btn primary" href="#/airs/new">New Delivery Report</a>` : ""}<a class="btn" href="#/guide">How to use PIMS</a></div></div>
+      <div class="btn-row home-acts">${can("encodeAir") ? `<a class="btn primary" href="#/airs/new">New Delivery Report</a>` : ""}<a class="btn" href="#/guide">How to use PIMS</a></div></div>
     ${can("viewAll") ? `<div class="card search-card" data-nodirty><input type="search" id="gs" placeholder="Search everything: property no., item, officer, PAR / ICS / RIS, PTR, job order, AIR, CIP…" value="${esc(srch.q)}" autocomplete="off"><div id="gsr" class="search-hits"></div></div>` : ""}
     <div class="home">
       <div>

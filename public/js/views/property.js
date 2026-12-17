@@ -362,7 +362,7 @@ export function movement(main, [id]) {
   const x = S.d.movements.find(m => m.id === id);
   if (!x) { main.innerHTML = `<div class="notice warn">Document not found.</div>`; return; }
   main.innerHTML = `<div class="page-head"><div><h1>${esc(DOC_NAMES[x.docType])} ${esc(x.number)}</h1><p>${fmtDate(x.date)} · ${esc(fundName(x.fund))}</p></div>
-      <div class="btn-row" id="acts"><button class="btn primary" id="print">Print</button>${x.status !== "cancelled" ? `<button class="btn" id="dms">Send to DMS</button>` : ""}${can("issue") && x.status !== "cancelled" ? `<button class="btn" id="ed">Edit printed details</button>` : ""}${canRenumber(x) ? `<button class="btn" id="renum">Change ${esc(DOC_NAMES[x.docType])} No.</button>` : ""}${can("issue") && x.needsPosting && x.status !== "cancelled" && !x.posting?.posted ? `<button class="btn danger" id="cancel">Cancel</button>` : ""}</div></div>
+      <div class="btn-row" id="acts"><button class="btn primary" id="print">Print</button>${x.status !== "cancelled" ? `<button class="btn" id="dms">Send to DMS</button>` : ""}${can("issue") && x.status !== "cancelled" ? `<button class="btn" id="ed">Edit printed details</button>` : ""}${canRenumber(x) ? `<button class="btn" id="renum">Change ${esc(DOC_NAMES[x.docType])} No.</button>` : ""}${can("issue") && x.status !== "cancelled" && !x.posting?.posted ? `<button class="btn danger" id="cancel">Cancel</button>` : ""}</div></div>
     ${x.status === "cancelled" ? `<div class="notice bad">Cancelled — ${esc(x.cancel?.reason)}</div>`
       : x.posting?.posted ? "" : (signed => nextSteps(`Next for this ${DOC_NAMES[x.docType]}`, [
         [`<a href="#" data-printlink>Print the ${esc(DOC_NAMES[x.docType])}</a> and have it signed`, signed],
@@ -408,7 +408,7 @@ export function movement(main, [id]) {
   });
   $("#renum", main) && ($("#renum", main).onclick = e => renumberDialog("movement", x, DOC_NAMES[x.docType], x.number, e.target));
   $("#cancel", main) && ($("#cancel", main).onclick = async e => {
-    const v = await confirmBox({ title: `Cancel ${DOC_NAMES[x.docType]} ${x.number}?`, body: "The items return to how they were before.", fields: [{ name: "reason", label: "Reason", type: "textarea", required: true }], confirmText: "Cancel it", danger: true });
+    const v = await confirmBox({ title: `Cancel ${DOC_NAMES[x.docType]} ${x.number}?`, body: x.needsPosting ? "The items return to how they were before." : "The items go back to who held them before, with their location and status; a part moved out goes back into the record it came from. If an item was moved again later, cancel that one first.", fields: [{ name: "reason", label: "Reason", type: "textarea", required: true }], confirmText: "Cancel it", danger: true });
     if (v) busy(e.target, () => cancelMovement(x.id, v.reason), "Cancelled.").catch(() => {});
   });
   $("[data-printlink]", main) && ($("[data-printlink]", main).onclick = e => { e.preventDefault(); $("#print", main)?.click(); });

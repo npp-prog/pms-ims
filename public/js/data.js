@@ -525,7 +525,7 @@ export function cancelDoc(docId, reason) {
       const assetRefs = d.lines.filter(l => l.assetId).map(l => doc(db, "assets", l.assetId));
       const assets = [];
       for (const r of assetRefs) assets.push(await tx.get(r));
-      if (assets.some(x => x.exists() && (x.data().status !== "active" || (x.data().history || []).length > 1)))
+      if (assets.some(x => x.exists() && (x.data().status !== "active" || movedSince(x.id))))
         throw fail("Some of this property was already transferred, returned or disposed. Reverse those first.");
       const claim = doc(db, "docNumbers", `${d.fund}_${d.docType}_${encodeURIComponent(d.number)}`), hadClaim = (await tx.get(claim)).exists();
       tx.update(ref, { status: "cancelled", cancel: { reason, by: me(), at: new Date().toISOString() }, updatedAt: serverTimestamp() });
@@ -676,6 +676,10 @@ export function cancelAir(id, reason) {
 
 /** What stops the GSO cancelling an AIR together with every PAR / ICS / RIS issued from it (an AIR made in error):
  *  anything Accounting posted (they unpost it first) and property that has moved since (reversed first). Empty = can go. */
+/** Property moved since it was issued: on a transfer, return or disposal not cancelled, or a part of it split off. */
+const movedSince = assetId => S.d.movements.some(o => o.status !== "cancelled" && (o.lines || []).some(l => l.assetId === assetId))
+  || S.d.assets.some(c => c.splitFrom === assetId && c.status !== "cancelled");
+
 export function airCancelBlockers(id) {
   const a = S.d.airs.find(x => x.id === id), out = [];
   if (!a || !["approved", "issued"].includes(a.status)) return ["Only an inspected AIR (For Issuance or Fully Issued) can be cancelled."];
@@ -684,8 +688,12 @@ export function airCancelBlockers(id) {
     const label = `${d.docType.toUpperCase()} ${d.number}`;
     if (d.posting?.posted) out.push(d.docType === "ris" ? `${label} is posted with its RSMI: ask Accounting to unpost the RSMI (Reports → RSMI).` : `${label} is posted by Accounting (${d.posting.ref || "JEV"}): ask Accounting to unpost it.`);
     const moved = d.lines.filter(l => l.assetId).map(l => S.d.assets.find(x => x.id === l.assetId))
-      .filter(x => x && (x.status !== "active" || (x.history || []).length > 1));
-    if (moved.length) out.push(`${label}: ${moved.map(x => x.propertyNo || x.description).join(", ")} ${moved.length === 1 ? "was" : "were"} transferred, returned, disposed or changed since: reverse that first.`);
+      .filter(x => x && (x.status !== "active" || movedSince(x.id)));
+    if (moved.length) {
+      const mvs = [...new Set(S.d.movements.filter(o => o.status !== "cancelled" && (o.lines || []).some(l => moved.some(x => x.id === l.assetId || S.d.assets.some(c => c.splitFrom === x.id && c.id === l.assetId))))
+        .map(o => `${o.docType.toUpperCase()} ${o.number}`))];
+      out.push(`${label}: ${moved.map(x => x.propertyNo || x.description).join(", ")} ${moved.length === 1 ? "was" : "were"} moved since${mvs.length ? ` on ${mvs.join(", ")}` : ""}: cancel ${mvs.length === 1 ? "it" : "those"} first (open ${mvs.length === 1 ? "it" : "each"}, More → Cancel), latest first.`);
+    }
   }
   return out;
 }
@@ -1192,7 +1200,7 @@ export function saveMovement(kind, assetIds, h) {
         } else tx.update(doc(db, "assets", a.id), patch);
         lines.push({ assetId: targetId, propertyNo: a.propertyNo || "", parIcsNo: a.source?.number || "", description: a.description, dateAcquired: a.dateAcquired || "",
           qty: q, unit: a.unit, amount: cost, accountCode: a.accountCode, condition: li.condition || a.condition || "Serviceable",
-          carrying: round2(Number(li.carrying ?? cost) || 0), prevStatus: a.status, prevHolder: a.holder || {} });
+          carrying: round2(Number(li.carrying ?? cost) || 0), prevStatus: a.status, prevHolder: a.holder || {}, prevCustodianUid: a.custodianUid || "", prevLocation: a.location || "", prevCondition: a.condition || "" });
       }
       const needsPosting = kind === "dispose" || donation;
       tx.set(mref, {
@@ -1216,8 +1224,8 @@ export function cancelMovement(id, reason) {
     await runTransaction(db, async tx => {
       const ref = doc(db, "movements", id); const m = (await tx.get(ref)).data();
       if (!m || m.status === "cancelled") throw fail("Already cancelled.");
-      if (!m.needsPosting) throw fail("Transfers and returns are corrected with a new transfer, not cancelled.");
       if (m.posting?.posted) throw fail("Accounting has already posted this. Ask Accounting to unpost it first.");
+      if (!m.needsPosting) return reverseMove(tx, ref, m, id, reason);
       const snaps = [];
       for (const l of m.lines) snaps.push(await tx.get(doc(db, "assets", l.assetId)));
       snaps.forEach((x, i) => {
@@ -1228,6 +1236,43 @@ export function cancelMovement(id, reason) {
     });
     audit("movement_cancel", "movement", id, { reason });
   });
+}
+
+/** Cancel a transfer or return (PTR / ITR / PRS / RRSP) made in error: each item goes back to its holder, custodian,
+ *  location and status before it; a part moved out (split) goes back into the record it came from. Refused when an item
+ *  was moved again afterwards (cancel the later one first) or is disposed. */
+async function reverseMove(tx, ref, m, id, reason) {
+  const label = `${m.docType.toUpperCase()} ${m.number}`, when = m.createdAt?.seconds || 0;
+  const later = S.d.movements.filter(o => o.id !== id && o.status !== "cancelled" && (o.createdAt?.seconds || 0) > when);
+  const reads = [];
+  for (const l of m.lines) {
+    const x = await tx.get(doc(db, "assets", l.assetId)); const a = x.data();
+    if (!a) throw fail(`${l.propertyNo || l.description} no longer exists.`);
+    const again = later.find(o => o.lines.some(y => y.assetId === l.assetId));
+    if (again) throw fail(`${l.propertyNo || l.description} was moved again on ${again.docType.toUpperCase()} ${again.number}: cancel that first.`);
+    if (["disposed", "cancelled"].includes(a.status)) throw fail(`${l.propertyNo || l.description} is ${a.status}: reverse that first.`);
+    // moved out of a larger record on this document: it goes back into that record
+    const parent = a.splitFrom ? await tx.get(doc(db, "assets", a.splitFrom)) : null;
+    const split = !!(parent?.exists() && (parent.data().history || []).some(h => String(h.action || "").endsWith(`moved out on ${label}`)));
+    reads.push({ l, x, a, parent: split ? parent : null });
+  }
+  const users = S.d.users || [];
+  for (const { l, x, a, parent } of reads) {
+    if (parent) {
+      const p = parent.data();
+      tx.update(parent.ref, { qty: (Number(p.qty) || 0) + (Number(a.qty) || 0), cost: round2((Number(p.cost) || 0) + (Number(a.cost) || 0)),
+        history: [...(p.history || []), stamp(`${a.qty} ${a.unit} back from ${label} (cancelled)`, reason)], updatedAt: serverTimestamp() });
+      tx.update(x.ref, { status: "cancelled", history: [...(a.history || []), stamp(`${label} cancelled: back into ${p.propertyNo || "the record it came from"}`, reason)], updatedAt: serverTimestamp() });
+      continue;
+    }
+    const h = l.prevHolder || {};
+    // documents saved before the custodian was kept: found by name among the users, if listed
+    const uid = l.prevCustodianUid ?? (users.find(u => u.displayName && u.displayName === h.name)?.uid || "");
+    tx.update(x.ref, { status: l.prevStatus || "active", holder: { name: h.name || "", position: h.position || "", office: h.office || "" }, custodianUid: uid,
+      location: l.prevLocation ?? (h.office || a.location || ""), ...(l.prevCondition ? { condition: l.prevCondition } : {}),
+      history: [...(a.history || []), stamp(`${label} cancelled`, reason)], updatedAt: serverTimestamp() });
+  }
+  tx.update(ref, { status: "cancelled", cancel: { reason, by: me(), at: new Date().toISOString() }, updatedAt: serverTimestamp() });
 }
 
 /* ---------------- register maintenance (PMS): corrections, revaluation, ledger entries ---------------- */

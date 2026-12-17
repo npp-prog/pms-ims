@@ -380,7 +380,8 @@ service cloud.firestore {
         && validFund(request.resource.data.fund)
         && request.resource.data.status == 'done' && request.resource.data.posting.posted == false;
       allow update: if
-        (issuer() && resource.data.needsPosting == true && resource.data.status == 'done' && resource.data.posting.posted == false
+        // the GSO cancels a transfer, return or disposal made in error (not once Accounting posted it)
+        (issuer() && resource.data.status == 'done' && resource.data.posting.posted == false
           && request.resource.data.status == 'cancelled' && onlyChanged(['status', 'cancel', 'updatedAt']))
         // printed details only (signatories, reason, reference) — the items are untouched
         || (issuer() && resource.data.status == 'done' && onlyChanged(['reason', 'ref', 'typeOther', 'approvedBy', 'issuedBy', 'edited', 'updatedAt', 'date']))

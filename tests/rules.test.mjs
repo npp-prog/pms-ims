@@ -343,6 +343,9 @@ test("transfers, returns, disposals", async () => {
   await assertFails(updateDoc(doc(ctx("acc"), "movements/M2"), { posting: { posted: true } }), "transfers aren't posted");
   await assertSucceeds(updateDoc(doc(ctx("acc"), "movements/M1"), { posting: { posted: true, ref: "JEV-9" } }));
   await assertFails(updateDoc(doc(ctx("gso"), "movements/M1"), { status: "cancelled", cancel: {} }), "posted: can't cancel");
+  // a transfer or return made in error is cancelled by the GSO (the items go back in the same transaction)
+  await assertFails(updateDoc(doc(ctx("acc"), "movements/M2"), { status: "cancelled", cancel: { reason: "x" } }), "only the GSO");
+  await assertSucceeds(updateDoc(doc(ctx("gso"), "movements/M2"), { status: "cancelled", cancel: { reason: "x" } }), "a transfer");
   await assertFails(getDocs(collection(ctx("eu"), "movements")));
 });
 

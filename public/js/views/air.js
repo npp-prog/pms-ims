@@ -124,7 +124,7 @@ export function form(main, [id]) {
         <div class="spanall"><label>Purpose / remarks</label><input name="purpose" value="${esc(a?.purpose || "")}" placeholder="e.g. For use of the Municipal Health Office"></div>
       </div>
       <h3 style="margin-top:1.4rem">Items delivered</h3>
-      <p class="xs muted" style="margin-top:-.3rem">Choose <b>Equipment / furniture</b> for property (unit cost ₱${num(th.capitalization)} and up becomes PPE with a PAR; below that, Semi-Expendable with an ICS) or <b>Supplies</b> for consumable / distributable items (issued with a RIS). The GSO confirms the classification.</p>
+      <p class="xs muted" style="margin-top:-.3rem">Choose <b>Equipment / furniture</b> for property (unit cost ₱${num(th.capitalization)} and up becomes PPE with a PAR; below that, Semi-Expendable with an ICS) or <b>Supplies</b> for consumable / distributable items (issued with a RIS). The GSO confirms the classification. Equipment with no value may be entered at ₱0.00 (leave its unit cost blank or 0).</p>
       <div class="table-wrap"><table class="lines"><thead><tr><th>Type</th><th>Description</th><th>Item No.</th><th>Specifications</th><th>Unit</th><th class="right">Qty</th><th class="right">Unit cost</th><th class="right">Amount</th><th>Becomes</th><th></th></tr></thead><tbody id="lb"></tbody>
         <tfoot><tr><td colspan="7" class="right">Total</td><td class="tot" id="ltot"></td><td colspan="2"></td></tr></tfoot></table></div>
       ${fixed ? "" : `<button type="button" class="btn sm" id="add" style="margin-top:.6rem">+ Add item</button>`}

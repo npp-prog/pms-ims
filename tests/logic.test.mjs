@@ -42,6 +42,12 @@ test("AIR validation", () => {
   assert.match(validateAir({ ...ok, lines: [{ description: "x", unit: "pc", qty: 0, unitCost: 1 }] })[0], /quantity/);
   assert.match(validateAir({ ...ok, lines: [{ description: "x", unit: "pc", qty: 1, unitCost: "" }] })[0], /unit cost/);
   assert.match(validateAir({ ...ok, lines: [{ description: "x", unit: "pc", qty: 1, unitCost: 0 }] })[0], /unit cost/);
+  // equipment (PPE / semi-expendable) may have no value; supplies may not
+  assert.deepEqual(validateAir({ ...ok, lines: [{ kind: "equipment", description: "Donated chair", unit: "pc", qty: 1, unitCost: 0 }] }), []);
+  assert.deepEqual(validateAir({ ...ok, lines: [{ kind: "equipment", description: "Donated chair", unit: "pc", qty: 1, unitCost: "" }] }), []);
+  assert.deepEqual(validateAir({ ...ok, lines: [{ category: "ppe", description: "Generator", unit: "unit", qty: 1, unitCost: 0 }] }), []);
+  assert.match(validateAir({ ...ok, lines: [{ kind: "equipment", description: "x", unit: "pc", qty: 1, unitCost: -5 }] })[0], /negative/);
+  assert.match(validateAir({ ...ok, lines: [{ kind: "supplies", description: "x", unit: "pc", qty: 1, unitCost: 0 }] })[0], /can't be zero/);
   const insp = { inspection: { dateInspected: "2026-10-02", inspectedOk: true }, acceptance: { dateReceived: "2026-10-02", status: "complete" },
     lines: [{ category: "cons", accountCode: "10404010", stockNo: "OS-1" }] };
   assert.deepEqual(validateInspection(insp), []);

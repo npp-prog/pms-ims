@@ -55,25 +55,27 @@ list.deps = ["r:airs", "fund"];
 export function inspectQueue(main) {
   // every Delivery Report not yet inspected waits here — submitted, or returned to the End-User for correction; once the
   // GSO approves it, its inventoriable items go to the AIR and the rest to the CAR, and it leaves this list
-  const rows = fundAirs().filter(a => ["submitted", "returned"].includes(a.status)).sort((a, b) => (a.submittedAt?.seconds || 0) - (b.submittedAt?.seconds || 0));
+  // drafts (saved, not yet submitted) are listed too, from every fund (the GSO sets the fund at inspection): view only
+  const rows = [...fundAirs().filter(a => ["submitted", "returned"].includes(a.status)), ...S.d.airs.filter(a => a.status === "draft")]
+    .sort((a, b) => (a.submittedAt?.seconds || 0) - (b.submittedAt?.seconds || 0));
   main.innerHTML = `<div class="page-head"><div><h1>For Inspection</h1></div></div><div class="card" id="t"></div>`;
   renderTable($("#t", main), {
     id: "inspect", rows, pageSize: 30,
     searchText: a => `${a.supplier} ${a.office} ${a.endUserName} ${(a.lines || []).map(l => l.description).join(" ")}`,
-    filters: [{ key: "st", label: "Status", options: [["submitted", "For GSO Inspection"], ["returned", "Returned to End-User"]], value: "submitted", test: (a, v) => a.status === v }],
+    filters: [{ key: "st", label: "Status", options: [["submitted", "For GSO Inspection"], ["returned", "Returned to End-User"], ["draft", "Draft (not yet submitted)"]], value: "submitted", test: (a, v) => a.status === v }],
     columns: [
-      { label: "Submitted", render: a => a.submittedAt ? fmtDateTime(a.submittedAt) : `${fmtDate(a.date)}<div class="xs muted">delivery date</div>`, sort: a => a.submittedAt?.seconds || Date.parse(a.date || "") / 1000 || 0 },
+      { label: "Submitted", render: a => a.status === "draft" ? `${fmtDate(a.date)}<div class="xs muted">delivery date · draft</div>` : a.submittedAt ? fmtDateTime(a.submittedAt) : `${fmtDate(a.date)}<div class="xs muted">delivery date</div>`, sort: a => a.submittedAt?.seconds || Date.parse(a.date || "") / 1000 || 0 },
       { label: "Supplier", render: a => esc(a.supplier), sort: a => a.supplier || "" },
       { label: "Office / End-User", render: a => `${esc(a.office)}<div class="xs muted">${esc(a.endUserName)}</div>`, sort: a => a.office || "" },
       { label: "Items", render: a => (a.lines || []).length, cls: "right" },
       { label: "Amount", render: a => money(a.total), sort: a => a.total || 0, cls: "right", headCls: "right" },
-      { label: "Status", render: a => `${airBadge(a.status)}${a.status === "returned" && a.gsoRemarks ? `<div class="xs muted">${esc(a.gsoRemarks)}</div>` : ""}`, sort: a => a.status }
+      { label: "Status", render: a => `${airBadge(a.status)}${a.status === "returned" && a.gsoRemarks ? `<div class="xs muted">${esc(a.gsoRemarks)}</div>` : ""}${a.status === "draft" ? (m => `<div class="xs muted">${m.length ? `No ${esc(m.join(" or "))} yet` : "Photo and invoice attached"}</div>`)(airMissingFiles(a.id)) : ""}`, sort: a => a.status }
     ],
     empty: "No Delivery Reports waiting for inspection.",
     onRow: a => { location.hash = `#/airs/${a.id}`; }
   });
 }
-inspectQueue.deps = ["r:airs", "fund"];
+inspectQueue.deps = ["r:airs", "r:attachments", "fund"];
 
 /* Your drafts (below the New Delivery Report form): one row each, newest first, with what is still to attach; 5 shown, then Show all. */
 function draftsCard() {

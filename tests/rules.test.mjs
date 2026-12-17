@@ -98,7 +98,10 @@ test("end-user encodes, submits and edits only drafts or returned AIRs", async (
   await assertSucceeds(updateDoc(doc(d, "airs/A_DRAFT"), { status: "submitted" }));
   await assertFails(updateDoc(doc(d, "airs/A_SUB"), { supplier: "Changed" }));
   await assertFails(updateDoc(doc(d, "airs/A_APPR"), { status: "submitted" }));
-  await assertFails(setDoc(doc(ctx("gso"), "airs/N7"), baseAir({ endUserUid: "gso", airNo: "", status: "draft" })));
+  // the GSO encodes Delivery Reports too (the user's decision), under their own name, and may inspect their own
+  await assertSucceeds(setDoc(doc(ctx("gso"), "airs/N7"), baseAir({ endUserUid: "gso", airNo: "", status: "draft" })));
+  await assertFails(setDoc(doc(ctx("gso"), "airs/N8"), baseAir({ endUserUid: "eu", airNo: "", status: "draft" })), "never in someone else's name");
+  await assertSucceeds(updateDoc(doc(ctx("gso"), "airs/N7"), { status: "submitted" }));
 });
 
 test("a submitted or returned AIR keeps its number and fund", async () => {

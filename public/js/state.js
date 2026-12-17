@@ -107,7 +107,7 @@ export const isAdmin = () => ["admin", "superadmin"].includes(role());
 
 /** What each role may do. Mirrors firestore.rules — the rules are what actually enforces it. */
 const PERMS = {
-  encodeAir: ["enduser", "admin", "superadmin"],
+  encodeAir: ["enduser", "gso", "admin", "superadmin"],
   inspectAir: ["gso", "admin", "superadmin"],
   issue: ["gso", "admin", "superadmin"],
   post: ["accounting", "admin", "superadmin"],

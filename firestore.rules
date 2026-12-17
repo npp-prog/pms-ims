@@ -27,7 +27,7 @@ service cloud.firestore {
     function isAdmin() { return hasRole(['admin', 'superadmin']); }
     function isSuper() { return hasRole(['superadmin']); }
     function viewer() { return hasRole(['gso', 'accounting', 'admin', 'superadmin']); }
-    function encoder() { return hasRole(['enduser', 'admin', 'superadmin']); }
+    function encoder() { return hasRole(['enduser', 'gso', 'admin', 'superadmin']); }
     function issuer() { return hasRole(['gso', 'admin', 'superadmin']); }
     function poster() { return hasRole(['accounting', 'admin', 'superadmin']); }
     // the signed-in user's office ("" if none) — End-Users see the property of their own office

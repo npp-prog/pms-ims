@@ -132,11 +132,12 @@ export function checkMovement(assets, kind) {
   if (assets.some(a => !["active", "returned"].includes(a.status))) return "Disposed or cancelled items can't be moved.";
   if (new Set(assets.map(a => a.itemType)).size > 1) return "Choose either PPE or semi-expendable items, not both (they go on different forms).";
   if (new Set(assets.map(a => a.fund)).size > 1) return "Choose items from one fund.";
-  if (new Set(assets.map(a => String(a.holder?.name || "").trim().toLowerCase())).size > 1) return "Choose items held by the same accountable officer.";
+  if (kind === "fund" && assets.some(a => a.fund !== "TF")) return "Only Trust Fund property is transferred to the General Fund.";
+  if (kind !== "fund" && new Set(assets.map(a => String(a.holder?.name || "").trim().toLowerCase())).size > 1) return "Choose items held by the same accountable officer.";
   if (kind === "return" && assets.some(a => a.status === "returned")) return "Some items are already returned to the GSO.";
   return "";
 }
-export const movementDocType = (kind, itemType) => kind === "transfer" ? (itemType === "ppe" ? "ptr" : "itr") : kind === "return" ? (itemType === "ppe" ? "prs" : "rrsp") : "dsp";
+export const movementDocType = (kind, itemType) => ["transfer", "fund"].includes(kind) ? (itemType === "ppe" ? "ptr" : "itr") : kind === "return" ? (itemType === "ppe" ? "prs" : "rrsp") : "dsp";
 
 /* ---------------- Trial Balance ---------------- */
 /** Paste or CSV rows: code, name, debit, credit (tab or comma separated, header lines ignored). */

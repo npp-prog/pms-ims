@@ -8,12 +8,12 @@ import { setPosting, postSelected, addPostingNote, editPostingNote, resolvePosti
 import { postingItems } from "./common.js";
 
 const REGISTRY = { air: "AIR — everything received", par: DOC_TYPES.par.registry, ics: DOC_TYPES.ics.registry, ris: DOC_TYPES.ris.registry,
-  repair: "Repairs and maintenance — History of Repair", rsmi: "Supplies issued (RSMI) — expense and inventory", ccar: "Non-inventoriable goods and labor (CAR) — expense", dsp: "Derecognition — PPE / SE ledger (carrying amount)", ptr: "Derecognition — donated PPE (carrying amount)", itr: "Derecognition — donated semi-expendable" };
+  repair: "Repairs and maintenance — History of Repair", rsmi: "Supplies issued (RSMI) — expense and inventory", ccar: "Non-inventoriable goods and labor (CAR) — expense", dsp: "Derecognition — PPE / SE ledger (carrying amount)", ptr: "Derecognition — donated PPE (carrying amount)", itr: "Derecognition — donated semi-expendable", fund: "Fund transfer — Trust Fund property to the General Fund" };
 const itemLabel = i => i.kind === "air" ? `AIR ${i.number}` : `${i.label} ${i.number}`;
 /** Where a posting item's own page is, and whether its signed copy is attached. */
 const itemHref = i => ({ air: "airs", doc: "issuances", movement: "movements", ccar: "car", repair: "repairs" })[i.kind] ? `#/${({ air: "airs", doc: "issuances", movement: "movements", ccar: "car", repair: "repairs" })[i.kind]}/${encodeURIComponent(i.id)}` : "";
 const signedOn = i => (S.d.attachments || []).some(x => x.target?.id === i.id && /^signed/i.test(x.label || ""));
-const regOf = i => REGISTRY[i.kind === "air" ? "air" : i.docType];
+const regOf = i => REGISTRY[i.kind === "air" ? "air" : i.fundTransfer ? "fund" : i.docType];
 
 async function unpost(i, btn) {
   if (!(await confirmBox({ title: `Unpost ${itemLabel(i)}?`, body: "Use this only to correct a posting made in error.", confirmText: "Unpost", danger: true }))) return;
@@ -76,7 +76,7 @@ export function queue(main, params = []) {
     id: "posting", rows, pageSize: 50, defaultSort: 1,
     searchText: r => `${r.title} ${r.office} ${r.recipient || ""} ${amountText(r.amount)} ${r.items.map(i => `${i.number} ${amountText(i.amount)} ${insideText(i)}`).join(" ")} ${notesOf(r.key).map(n => `${n.text} ${n.name}${n.resolved ? " resolved" : ""}`).join(" ")}`,
     filters: [{ key: "reg", label: "Registry", options: [["all", "Items already in the registry"], ["some", "Some items already in the registry"], ["none", "Not in the registry"]], test: (r, v) => inReg.get(r.key) === v },
-      { key: "k", label: "Type", options: [["air", "AIRs and their documents"], ...(rows.some(r => !r.airId && r.items[0].kind === "doc") ? [["register", "PAR / ICS without an AIR (from PMS)"]] : []), ["movement", "Disposal / donation"], ["repair", "Repairs"], ["rsmi", "RSMI (supplies issued)"]],
+      { key: "k", label: "Type", options: [["air", "AIRs and their documents"], ...(rows.some(r => !r.airId && r.items[0].kind === "doc") ? [["register", "PAR / ICS without an AIR (from PMS)"]] : []), ["movement", "Disposal / donation / fund transfer"], ["repair", "Repairs"], ["rsmi", "RSMI (supplies issued)"]],
       test: (r, v) => v === "air" ? !!r.airId : ["movement", "repair", "rsmi"].includes(v) ? r.items[0].kind === v : !r.airId && r.items[0].kind === "doc" }],
     columns: [
       ...(poster ? [{ label: "", render: r => `<input type="checkbox" data-nodirty data-sel="${esc(r.key)}" ${sel.has(r.key) ? "checked" : ""}>` }] : []),

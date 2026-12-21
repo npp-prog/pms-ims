@@ -40,7 +40,7 @@ function registry(main, itemType) {
   const canMove = can("issue");
   main.innerHTML = `<div class="page-head"><div><h1>${title}</h1></div>
     <div class="btn-row">
-      ${canMove ? `<span class="small muted sel-hint" id="selhint">Tick items to transfer, return or dispose</span><button class="btn" data-mv="transfer" disabled>Transfer (${ppe ? "PTR" : "ITR"})</button><button class="btn" data-mv="return" disabled>Return (${ppe ? "PRS" : "RRSP"})</button><button class="btn danger" data-mv="dispose" disabled>Dispose</button>` : ""}</div></div>
+      ${canMove ? `<span class="small muted sel-hint" id="selhint">Tick items to transfer, return or dispose</span><button class="btn" data-mv="transfer" disabled>Transfer (${ppe ? "PTR" : "ITR"})</button><button class="btn" data-mv="return" disabled>Return (${ppe ? "PRS" : "RRSP"})</button><button class="btn danger" data-mv="dispose" disabled>Dispose</button>${S.fund === "TF" ? `<button class="btn" data-mv="fund" disabled>Transfer to General Fund</button>` : ""}` : ""}</div></div>
     ${(() => { const w = awaitingPosting().filter(a => a.itemType === itemType && !registryTwin(a)); return w.length ? `<div class="notice info">${w.length} item${w.length === 1 ? "" : "s"} issued on ${ppe ? "PAR" : "ICS"} (${money(w.reduce((t, a) => t + a.cost, 0))}) ${w.length === 1 ? "is" : "are"} not in the registry yet — ${w.length === 1 ? "it enters" : "they enter"} once Accounting posts the ${ppe ? "PAR" : "ICS"}. ${can("post") ? `<a href="#/posting">Open For Posting</a>` : ""}</div>` : ""; })()}
     <div class="card"><div class="table-tools period" data-nodirty><div><label for="pf">Added from</label><input type="date" id="pf" value="${esc(per.from)}"></div><div><label for="pt">to</label><input type="date" id="pt" value="${esc(per.to)}"></div>${per.from || per.to ? `<button type="button" class="btn sm" id="pclr">Clear period</button>` : ""}<div class="grow small muted" style="align-self:center">${perText ? `Showing the items ${esc(perText)} (date acquired).` : "Choose dates to list only the items added in that period (date acquired)."}</div></div><div id="t"></div></div>
     <div class="btn-row end"><span class="small muted" style="align-self:center">Print the items listed (filters apply):</span><button class="btn sm" id="lc">Ledger Cards</button><button class="btn sm" id="pc">Property Cards</button><button class="btn sm" id="tg">ID tags (QR)</button><button class="btn sm" id="csv">CSV</button><button class="btn sm" id="pr">Register</button></div>`;
@@ -171,7 +171,7 @@ export function detail(main, [id]) {
     <div class="card" id="acts-card"><div class="btn-row" id="acts">
       <button class="btn sm" id="lc">Print Ledger Card</button>${isAdmin() && a.status !== "cancelled" ? `<button class="btn sm" id="cardref">Edit card reference</button>` : ""}<button class="btn sm" id="pc">Print Property Card</button><button class="btn sm" id="tag">ID tag (QR)</button>
       ${(gso || acct) && a.status !== "cancelled" ? `<button class="btn sm" id="edit">Correct record</button>` : ""}
-      ${gso && onHand ? `<button class="btn sm" data-mv="transfer">Transfer</button>${a.status === "active" ? `<button class="btn sm" data-mv="return">Return to GSO</button>` : ""}<button class="btn sm danger" data-mv="dispose">Dispose</button>` : ""}
+      ${gso && onHand ? `<button class="btn sm" data-mv="transfer">Transfer</button>${a.status === "active" ? `<button class="btn sm" data-mv="return">Return to GSO</button>` : ""}<button class="btn sm danger" data-mv="dispose">Dispose</button>${a.fund === "TF" ? `<button class="btn sm" data-mv="fund">Transfer to General Fund</button>` : ""}` : ""}
       ${acct && a.status !== "cancelled" ? `${ppe && a.status !== "disposed" ? `<button class="btn sm" id="rv">Revalue</button>` : ""}<button class="btn sm" id="le">Ledger entry</button><button class="btn sm" id="rc">Reclassify</button>${a.status === "disposed" ? `<button class="btn sm" id="ra">Reactivate</button>` : ""}` : ""}
     </div></div>
     <div class="split"><div>
@@ -290,13 +290,15 @@ function movementModal(kind, assets) {
   if (err) return toast(err, "err");
   const s = settings(), sx = assets[0].itemType === "sx", runs = S.d.depr;
   const dt = movementDocType(kind, assets[0].itemType);
-  const title = kind === "transfer" ? (sx ? "Inventory Transfer Report (ITR)" : "Property Transfer Report (PTR)") : kind === "return" ? (sx ? "Receipt of Returned Semi-Expendable Property (RRSP)" : "Property Return Slip (PRS)") : "Dispose of property";
+  const fundMove = kind === "fund";
+  const title = fundMove ? `Transfer to the General Fund (${sx ? "ITR" : "PTR"})` : kind === "transfer" ? (sx ? "Inventory Transfer Report (ITR)" : "Property Transfer Report (PTR)") : kind === "return" ? (sx ? "Receipt of Returned Semi-Expendable Property (RRSP)" : "Property Return Slip (PRS)") : "Dispose of property";
   const carrying = a => a.itemType === "ppe" ? round2(a.cost - accumAsOf(a, nowPeriod(), runs)) : a.cost;
   const users = activeUsers();
-  const m = openModal(`<h2>${esc(title)}</h2><p class="muted small">From <b>${esc(assets[0].holder?.name || "—")}</b>${assets[0].holder?.office ? ` · ${esc(assets[0].holder.office)}` : ""} · ${esc(fundName(assets[0].fund))}</p>
-    <div class="table-wrap"><table class="lines"><thead><tr><th>Item</th><th class="right">Cost</th>${sx && kind !== "dispose" ? `<th class="right">Qty to ${kind}</th>` : ""}<th>Condition</th>${kind === "dispose" ? `<th class="right">Carrying amount</th>` : ""}</tr></thead>
+  const m = openModal(`<h2>${esc(title)}</h2>${fundMove ? `<p class="muted small">From the <b>Trust Fund</b> to the <b>General Fund</b>, which holds the property and records its depreciation. The accountable officers stay the same. The items move to the General Fund once Accounting posts this ${sx ? "ITR" : "PTR"} (JEV), effective on its date.</p>`
+    : `<p class="muted small">From <b>${esc(assets[0].holder?.name || "—")}</b>${assets[0].holder?.office ? ` · ${esc(assets[0].holder.office)}` : ""} · ${esc(fundName(assets[0].fund))}</p>`}
+    <div class="table-wrap"><table class="lines"><thead><tr><th>Item</th><th class="right">Cost</th>${sx && !["dispose", "fund"].includes(kind) ? `<th class="right">Qty to ${kind}</th>` : ""}<th>Condition</th>${kind === "dispose" ? `<th class="right">Carrying amount</th>` : ""}</tr></thead>
     <tbody>${assets.map(a => `<tr data-id="${esc(a.id)}"><td><b>${esc(a.propertyNo || "—")}</b> ${esc(a.description)}</td><td class="right">${num(a.cost)}</td>
-      ${sx && kind !== "dispose" ? `<td><input type="number" class="w-xs" data-q min="1" max="${a.qty}" step="1" value="${a.qty}"> / ${qty(a.qty)}</td>` : ""}
+      ${sx && !["dispose", "fund"].includes(kind) ? `<td><input type="number" class="w-xs" data-q min="1" max="${a.qty}" step="1" value="${a.qty}"> / ${qty(a.qty)}</td>` : ""}
       <td><select data-c class="w-md">${opts(["Serviceable", "Needs repair", "Unserviceable"], kind === "dispose" ? "Unserviceable" : a.condition || "Serviceable")}</select></td>
       ${kind === "dispose" ? `<td class="right">${num(carrying(a))}</td>` : ""}</tr>`).join("")}</tbody></table></div>
     <form class="grid g2" id="mf" style="margin-top:1rem">
@@ -311,9 +313,9 @@ function movementModal(kind, assets) {
 ` : ""}
       ${kind === "dispose" ? `<div><label class="req">Mode of disposal</label><select name="mode">${opts(DISPOSAL_MODES, "", "Choose")}</select></div>
         <div class="spanall"><label>Reference (IIRUP no., sales invoice, police report…)</label><input name="ref"></div>` : ""}
-      <div class="spanall"><label>${kind === "transfer" ? "Reason for transfer" : kind === "return" ? "Reason for return" : "Remarks"}</label><input name="reason"></div>
+      <div class="spanall"><label>${["transfer", "fund"].includes(kind) ? "Reason for transfer" : kind === "return" ? "Reason for return" : "Remarks"}</label><input name="reason"></div>
       ${kind !== "return" ? `<div><label>Approved by</label><input name="aName" value="${esc(s.signatories.approver)}"></div><div><label>Position</label><input name="aPos" value="${esc(s.signatories.approverPosition)}"></div>` : ""}
-      ${kind === "transfer" ? `<div><label>Released / issued by (Property Officer)</label><input name="iName" value="${esc(s.signatories.propertyCustodian || S.account?.displayName || "")}"></div><div><label>Position</label><input name="iPos" value="${esc(s.signatories.propertyCustodianPosition || "Supply and/or Property Custodian")}"></div>` : ""}
+      ${["transfer", "fund"].includes(kind) ? `<div><label>Released / issued by (Property Officer)</label><input name="iName" value="${esc(s.signatories.propertyCustodian || S.account?.displayName || "")}"></div><div><label>Position</label><input name="iPos" value="${esc(s.signatories.propertyCustodianPosition || "Supply and/or Property Custodian")}"></div>` : ""}
       <div class="spanall form-msg err" id="mm"></div>
       <div class="spanall modal-actions"><button type="button" class="btn" data-x>Cancel</button><button class="btn ${kind === "dispose" ? "danger solid" : "primary"}" type="submit">Save ${esc(DOC_NAMES[dt])}</button></div></form>`, { size: "wide" });
   $("[data-x]", m).onclick = () => m.close();
@@ -375,6 +377,7 @@ export function movement(main, [id]) {
       ${x.transferType ? `<dt>Transfer type</dt><dd>${esc((TRANSFER_TYPES.find(([k]) => k === x.transferType) || [, x.transferType])[1])}${x.typeOther ? ` — ${esc(x.typeOther)}` : ""}</dd>` : ""}
       ${x.mode ? `<dt>Mode</dt><dd>${esc(x.mode)}${x.ref ? ` · ${esc(x.ref)}` : ""}</dd>` : ""}
       ${x.reason ? `<dt>Reason</dt><dd>${esc(x.reason)}</dd>` : ""}
+      ${x.fundTransfer ? `<dt>Fund</dt><dd>${esc(fundName(x.fundTransfer.from))} → ${esc(fundName(x.fundTransfer.to))}${x.status === "cancelled" ? "" : x.posting?.posted ? " · the items are in the General Fund" : " · the items move once Accounting posts it"}</dd>` : ""}
       ${x.needsPosting ? `<dt>Accounting</dt><dd>${x.posting?.posted ? `Posted · ${esc(x.posting.ref)} · ${fmtDate(x.posting.date)}${x.posting.remarks ? ` · ${esc(x.posting.remarks)}` : ""}` : "Not yet posted"}</dd>` : ""}</dl></div>
     <div id="att"></div>
     <div class="card"><div class="table-wrap"><table><thead><tr><th>Property / Item No.</th><th>Description</th><th class="right">Qty</th><th class="right">Cost</th>${x.docType === "dsp" ? `<th class="right">Carrying</th>` : ""}<th>Condition</th></tr></thead>

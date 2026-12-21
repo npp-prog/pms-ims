@@ -714,6 +714,25 @@ export async function cancelAirAll(id, reason) {
   return live.length;
 }
 
+/** A transfer from the Trust Fund to the General Fund, posted by Accounting: its items move to the General Fund from the
+ *  transfer's date (depreciation and reconciliation follow it, as a fund reclassification); unposted, they move back. */
+function fundMoveWrites(b, m, data) {
+  if (!m?.fundTransfer) return;
+  const label = `${m.docType.toUpperCase()} ${m.number}`;
+  for (const l of m.lines || []) {
+    const a = S.d.assets.find(x => x.id === l.assetId); if (!a) continue;
+    const mine = (a.fundChanges || []).filter(c => c.movementId === m.id), rest = (a.fundChanges || []).filter(c => c.movementId !== m.id);
+    if (data.posted) {
+      if (mine.length) continue;
+      b.update(doc(db, "assets", a.id), { fund: m.fundTransfer.to, fundChanges: [...rest, { date: m.date, oldFund: a.fund, newFund: m.fundTransfer.to, reason: label, movementId: m.id, by: me().name, at: new Date().toISOString() }],
+        history: arrayUnion(stamp(`${label} posted — moved from the ${fundName(a.fund)} to the ${fundName(m.fundTransfer.to)}`, data.ref)), updatedAt: serverTimestamp() });
+    } else if (mine.length) {
+      b.update(doc(db, "assets", a.id), { fund: mine[0].oldFund, fundChanges: rest,
+        history: arrayUnion(stamp(`${label} unposted — back to the ${fundName(mine[0].oldFund)}`)), updatedAt: serverTimestamp() });
+    }
+  }
+}
+
 /* ---------------- Accounting posting ---------------- */
 /** kind: "air" (the receipt of supplies) or "doc" (a PAR / ICS / RIS). */
 export function setPosting(kind, id, posting) {
@@ -731,7 +750,11 @@ export function setPosting(kind, id, posting) {
     const patch = { posting: data, updatedAt: serverTimestamp() };
     if (kind === "air") patch.history = arrayUnion(stamp(posting ? "Receipt posted by Accounting" : "Receipt unposted by Accounting", posting ? data.ref : ""));
     if (kind === "repair") patch.status = posting ? "posted" : "inspected";
-    await updateDoc(doc(db, coll, id), patch);
+    const fm = kind === "movement" ? S.d.movements.find(x => x.id === id) : null;
+    if (fm?.fundTransfer) {
+      const b = writeBatch(db);
+      b.update(doc(db, coll, id), patch); fundMoveWrites(b, fm, data); await b.commit();
+    } else await updateDoc(doc(db, coll, id), patch);
     audit(posting ? "post" : "unpost", kind === "doc" ? "issuance" : kind, id, posting ? { ref: data.ref, date: data.date } : {});
   });
 }
@@ -1034,7 +1057,7 @@ export function postSelected(items, posting, matches = {}) {
         b.update(doc(db, "issuances", i.id), { posting: data, ...(pairs.length ? { registryMatches: Object.fromEntries(pairs) } : {}), updatedAt: serverTimestamp() });
         if (pairs.length) matchToRegistry(b, d, pairs, ref);
       }
-      else b.update(doc(db, "movements", i.id), { posting: data, updatedAt: serverTimestamp() });
+      else { b.update(doc(db, "movements", i.id), { posting: data, updatedAt: serverTimestamp() }); fundMoveWrites(b, S.d.movements.find(x => x.id === i.id), data); }
     }
     const chosen = Object.values(matches);
     if (new Set(chosen).size !== chosen.length) throw fail("The same registry item is matched to two lines.");
@@ -1257,6 +1280,9 @@ export function saveMovement(kind, assetIds, h) {
     if (kind === "transfer" && !String(h.to?.name || "").trim()) throw fail("Enter who receives the property.");
     if (kind === "transfer" && h.transferType === "others" && !String(h.typeOther || "").trim()) throw fail("Specify the transfer type.");
     if (kind === "dispose" && !h.mode) throw fail("Choose how the property was disposed of.");
+    // Trust Fund property to the General Fund: one transfer at a time per item (Accounting posts it, then the item moves)
+    const waiting = kind === "fund" && S.d.movements.find(m => m.fundTransfer && m.status !== "cancelled" && !m.posting?.posted && (m.lines || []).some(l => assetIds.includes(l.assetId)));
+    if (waiting) throw fail(`Already on ${waiting.docType.toUpperCase()} ${waiting.number}, waiting for Accounting to post it.`);
     const sg = settings().signatories;
     let out = null;
     await runTransaction(db, async tx => {
@@ -1271,13 +1297,16 @@ export function saveMovement(kind, assetIds, h) {
       useNumber(tx, c, mref, docType);
       const donation = kind === "transfer" && h.transferType === "donation";
       const custody = { name: sg.propertyCustodian || "GSO — Property Custodian", position: sg.propertyCustodianPosition, office: "General Services Office", uid: "" };
-      const to = kind === "return" ? custody : kind === "transfer" ? { name: h.to.name.trim(), position: h.to.position || "", office: h.to.office || "", uid: h.to.uid || "" } : null;
+      const fundMove = kind === "fund";
+      const one = new Set(assets.map(a => String(a.holder?.name || "").trim().toLowerCase())).size === 1;
+      const keeper = one ? { name: assets[0].holder?.name || "", position: assets[0].holder?.position || "", office: assets[0].holder?.office || "", uid: "" } : { name: "Various accountable officers", position: "", office: "", uid: "" };
+      const to = kind === "return" ? custody : kind === "transfer" ? { name: h.to.name.trim(), position: h.to.position || "", office: h.to.office || "", uid: h.to.uid || "" } : fundMove ? keeper : null;
       const label = `${docType.toUpperCase()} ${c.number}`;
       const lines = [];
       for (const a of assets) {
         const li = h.lines?.[a.id] || {};
         const q = Number(li.qty) || a.qty;
-        const split = q < a.qty;
+        const split = !fundMove && q < a.qty;
         if (split) {
           if (a.itemType === "ppe") throw fail(`${a.description}: PPE moves as a whole record.`);
           if (!(q > 0) || !Number.isInteger(q)) throw fail(`${a.description}: enter a whole quantity.`);
@@ -1285,7 +1314,8 @@ export function saveMovement(kind, assetIds, h) {
         const cost = split ? round2(a.unitCost * q) : a.cost;
         const hist = [...(a.history || []), ...(split ? [stamp(`Split from item ${a.propertyNo || a.id} (${q} of ${a.qty})`)] : [])];
         const patch = { updatedAt: serverTimestamp() };
-        if (kind === "dispose" || donation) {
+        if (fundMove) hist.push(stamp(`To the General Fund on ${label} — moves once Accounting posts it`, h.reason || ""));
+        else if (kind === "dispose" || donation) {
           Object.assign(patch, { status: "disposed", disposal: { date: h.date, reason: donation ? "Donated out" : h.mode, ref: h.ref || label, movementId: mref.id } });
           hist.push(stamp(`${donation ? "Donated" : "Disposed"} — ${label}`, h.reason || h.mode || ""));
           if (donation) Object.assign(patch, { holder: { name: to.name, position: to.position, office: to.office }, custodianUid: "" });
@@ -1307,11 +1337,12 @@ export function saveMovement(kind, assetIds, h) {
           qty: q, unit: a.unit, amount: cost, accountCode: a.accountCode, condition: li.condition || a.condition || "Serviceable",
           carrying: round2(Number(li.carrying ?? cost) || 0), prevStatus: a.status, prevHolder: a.holder || {}, prevCustodianUid: a.custodianUid || "", prevLocation: a.location || "", prevCondition: a.condition || "" });
       }
-      const needsPosting = kind === "dispose" || donation;
+      const needsPosting = kind === "dispose" || donation || fundMove;
       tx.set(mref, {
-        docType, kind, number: c.number, fund: assets[0].fund, itemType, date: h.date,
-        from: { name: assets[0].holder?.name || "", position: assets[0].holder?.position || "", office: assets[0].holder?.office || "" }, to,
-        transferType: h.transferType || "", typeOther: h.typeOther || "", reason: h.reason || "", mode: h.mode || "", ref: h.ref || "", location: h.location || "",
+        docType, kind: fundMove ? "transfer" : kind, number: c.number, fund: assets[0].fund, itemType, date: h.date,
+        from: fundMove ? { name: to.name, position: to.position, office: to.office } : { name: assets[0].holder?.name || "", position: assets[0].holder?.position || "", office: assets[0].holder?.office || "" }, to,
+        ...(fundMove ? { fundTransfer: { from: assets[0].fund, to: "GF" } } : {}),
+        transferType: fundMove ? "others" : h.transferType || "", typeOther: fundMove ? "Transfer from the Trust Fund to the General Fund" : h.typeOther || "", reason: h.reason || "", mode: h.mode || "", ref: h.ref || "", location: h.location || "",
         approvedBy: h.approvedBy || {}, issuedBy: h.issuedBy || {}, lines, total: round2(lines.reduce((t, l) => t + l.amount, 0)),
         carryingTotal: round2(lines.reduce((t, l) => t + l.carrying, 0)),
         status: "done", needsPosting, posting: { posted: false }, createdBy: me(), createdAt: serverTimestamp(), updatedAt: serverTimestamp()

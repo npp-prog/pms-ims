@@ -56,7 +56,7 @@ export function assetTimeline(a, ctx = {}) {
   for (const e of a.adjustments || [])
     ev.push({ date: e.date, kind: e.type, label: e.type === "impairment" ? `Impairment loss${e.note ? ` — ${e.note}` : ""}` : `Adjustment${e.note ? ` — ${e.note}` : ""}`, reference: e.ref || "", amount: Number(e.amount) || 0, order: 3 });
   for (const m of ctx.movements || []) {
-    if (m.status === "cancelled") continue;
+    if (m.status === "cancelled" || m.docType === "fund") continue; // a fund transfer shows as the item's fund change
     const l = (m.lines || []).find(x => x.assetId === a.id);
     if (!l) continue;
     const donation = m.transferType === "donation";

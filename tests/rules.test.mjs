@@ -926,3 +926,12 @@ test("rename office: administrators change only the office name on users and rec
   await assertFails(updateDoc(doc(ctx("gso"), "airs/RO1"), { office: "X" }), "administrators only");
   await assertFails(updateDoc(doc(ctx("eu"), "users/eu"), { office: "X" }), "users don't change their own office");
 });
+
+test("Trust Fund property to the General Fund: no form and no number, always posted by Accounting", async () => {
+  const mv = (o = {}) => ({ docType: "fund", kind: "transfer", number: "", fund: "TF", status: "done", needsPosting: true, posting: { posted: false }, fundTransfer: { from: "TF", to: "GF" }, lines: [], ...o });
+  await assertSucceeds(setDoc(doc(ctx("gso"), "movements/F1"), mv()));
+  await assertFails(setDoc(doc(ctx("gso"), "movements/F2"), mv({ number: "2026-12-0001" })), "no number of its own");
+  await assertFails(setDoc(doc(ctx("gso"), "movements/F3"), mv({ needsPosting: false })), "Accounting posts it");
+  await assertFails(setDoc(doc(ctx("acc"), "movements/F4"), mv()), "made by the GSO");
+  await assertSucceeds(updateDoc(doc(ctx("acc"), "movements/F1"), { posting: { posted: true, ref: "JEV 1" } }));
+});

@@ -9,7 +9,7 @@ import { postingItems } from "./common.js";
 
 const REGISTRY = { air: "AIR — everything received", par: DOC_TYPES.par.registry, ics: DOC_TYPES.ics.registry, ris: DOC_TYPES.ris.registry,
   repair: "Repairs and maintenance — History of Repair", rsmi: "Supplies issued (RSMI) — expense and inventory", ccar: "Non-inventoriable goods and labor (CAR) — expense", dsp: "Derecognition — PPE / SE ledger (carrying amount)", ptr: "Derecognition — donated PPE (carrying amount)", itr: "Derecognition — donated semi-expendable", fund: "Fund transfer — Trust Fund property to the General Fund" };
-const itemLabel = i => i.kind === "air" ? `AIR ${i.number}` : `${i.label} ${i.number}`;
+const itemLabel = i => i.kind === "air" ? `AIR ${i.number}` : `${i.label} ${i.number || ""}`.trim();
 /** Where a posting item's own page is, and whether its signed copy is attached. */
 const itemHref = i => ({ air: "airs", doc: "issuances", movement: "movements", ccar: "car", repair: "repairs" })[i.kind] ? `#/${({ air: "airs", doc: "issuances", movement: "movements", ccar: "car", repair: "repairs" })[i.kind]}/${encodeURIComponent(i.id)}` : "";
 const signedOn = i => (S.d.attachments || []).some(x => x.target?.id === i.id && /^signed/i.test(x.label || ""));

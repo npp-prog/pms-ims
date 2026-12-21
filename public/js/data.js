@@ -5,7 +5,7 @@ import {
 } from "./fb.js";
 import { S, settings, can, isSuper } from "./state.js";
 import { SUPERADMIN_EMAILS, DOC_TYPES, ppeAccount, isSxAccount, fundName, ACCOUNTS_BY_CATEGORY } from "./core/catalog.js";
-import { residualFor, defaultLife, checkMovement, movementDocType, isDepreciable, isPeriod, CIP_COST_FIELDS, cipTotal, repairTotal, repairStage, hasPostedDepreciation } from "./core/assets.js";
+import { residualFor, defaultLife, checkMovement, movementDocType, movementLabel, isDepreciable, isPeriod, CIP_COST_FIELDS, cipTotal, repairTotal, repairStage, hasPostedDepreciation } from "./core/assets.js";
 import { specialGroup } from "./core/cards.js";
 import {
   round2, lineAmount, linesTotal, validateAir, NUMBERED_DOCS, numberingFor, seriesKey, formatDocNo, cleanDocNo, validateInspection, checkIssue, sxClass,
@@ -691,7 +691,7 @@ export function airCancelBlockers(id) {
       .filter(x => x && (x.status !== "active" || movedSince(x.id)));
     if (moved.length) {
       const mvs = [...new Set(S.d.movements.filter(o => o.status !== "cancelled" && (o.lines || []).some(l => moved.some(x => x.id === l.assetId || S.d.assets.some(c => c.splitFrom === x.id && c.id === l.assetId))))
-        .map(o => `${o.docType.toUpperCase()} ${o.number}`))];
+        .map(o => movementLabel(o)))];
       out.push(`${label}: ${moved.map(x => x.propertyNo || x.description).join(", ")} ${moved.length === 1 ? "was" : "were"} moved since${mvs.length ? ` on ${mvs.join(", ")}` : ""}: cancel ${mvs.length === 1 ? "it" : "those"} first (open ${mvs.length === 1 ? "it" : "each"}, More → Cancel), latest first.`);
     }
   }
@@ -718,7 +718,7 @@ export async function cancelAirAll(id, reason) {
  *  transfer's date (depreciation and reconciliation follow it, as a fund reclassification); unposted, they move back. */
 function fundMoveWrites(b, m, data) {
   if (!m?.fundTransfer) return;
-  const label = `${m.docType.toUpperCase()} ${m.number}`;
+  const label = movementLabel(m);
   for (const l of m.lines || []) {
     const a = S.d.assets.find(x => x.id === l.assetId); if (!a) continue;
     const mine = (a.fundChanges || []).filter(c => c.movementId === m.id), rest = (a.fundChanges || []).filter(c => c.movementId !== m.id);
@@ -1282,7 +1282,7 @@ export function saveMovement(kind, assetIds, h) {
     if (kind === "dispose" && !h.mode) throw fail("Choose how the property was disposed of.");
     // Trust Fund property to the General Fund: one transfer at a time per item (Accounting posts it, then the item moves)
     const waiting = kind === "fund" && S.d.movements.find(m => m.fundTransfer && m.status !== "cancelled" && !m.posting?.posted && (m.lines || []).some(l => assetIds.includes(l.assetId)));
-    if (waiting) throw fail(`Already on ${waiting.docType.toUpperCase()} ${waiting.number}, waiting for Accounting to post it.`);
+    if (waiting) throw fail("Already transferred to the General Fund, waiting for Accounting to post it.");
     const sg = settings().signatories;
     let out = null;
     await runTransaction(db, async tx => {
@@ -1292,16 +1292,17 @@ export function saveMovement(kind, assetIds, h) {
       const assets = snaps.map(x => ({ id: x.id, ...x.data() }));
       const err = checkMovement(assets, kind === "dispose" ? "dispose" : kind); if (err) throw fail(err);
       const itemType = assets[0].itemType, docType = movementDocType(kind, itemType);
-      const c = await readCounter(tx, assets[0].fund, docType, h.date, "", h.number);
+      // a fund transfer has no form and no number of its own
+      const c = kind === "fund" ? { number: "" } : await readCounter(tx, assets[0].fund, docType, h.date, "", h.number);
       const mref = doc(collection(db, "movements"));
-      useNumber(tx, c, mref, docType);
+      if (kind !== "fund") useNumber(tx, c, mref, docType);
       const donation = kind === "transfer" && h.transferType === "donation";
       const custody = { name: sg.propertyCustodian || "GSO — Property Custodian", position: sg.propertyCustodianPosition, office: "General Services Office", uid: "" };
       const fundMove = kind === "fund";
       const one = new Set(assets.map(a => String(a.holder?.name || "").trim().toLowerCase())).size === 1;
       const keeper = one ? { name: assets[0].holder?.name || "", position: assets[0].holder?.position || "", office: assets[0].holder?.office || "", uid: "" } : { name: "Various accountable officers", position: "", office: "", uid: "" };
       const to = kind === "return" ? custody : kind === "transfer" ? { name: h.to.name.trim(), position: h.to.position || "", office: h.to.office || "", uid: h.to.uid || "" } : fundMove ? keeper : null;
-      const label = `${docType.toUpperCase()} ${c.number}`;
+      const label = movementLabel({ docType, number: c.number });
       const lines = [];
       for (const a of assets) {
         const li = h.lines?.[a.id] || {};
@@ -1314,7 +1315,7 @@ export function saveMovement(kind, assetIds, h) {
         const cost = split ? round2(a.unitCost * q) : a.cost;
         const hist = [...(a.history || []), ...(split ? [stamp(`Split from item ${a.propertyNo || a.id} (${q} of ${a.qty})`)] : [])];
         const patch = { updatedAt: serverTimestamp() };
-        if (fundMove) hist.push(stamp(`To the General Fund on ${label} — moves once Accounting posts it`, h.reason || ""));
+        if (fundMove) hist.push(stamp("Transfer to the General Fund — moves once Accounting posts it", h.reason || ""));
         else if (kind === "dispose" || donation) {
           Object.assign(patch, { status: "disposed", disposal: { date: h.date, reason: donation ? "Donated out" : h.mode, ref: h.ref || label, movementId: mref.id } });
           hist.push(stamp(`${donation ? "Donated" : "Disposed"} — ${label}`, h.reason || h.mode || ""));
@@ -1342,7 +1343,7 @@ export function saveMovement(kind, assetIds, h) {
         docType, kind: fundMove ? "transfer" : kind, number: c.number, fund: assets[0].fund, itemType, date: h.date,
         from: fundMove ? { name: to.name, position: to.position, office: to.office } : { name: assets[0].holder?.name || "", position: assets[0].holder?.position || "", office: assets[0].holder?.office || "" }, to,
         ...(fundMove ? { fundTransfer: { from: assets[0].fund, to: "GF" } } : {}),
-        transferType: fundMove ? "others" : h.transferType || "", typeOther: fundMove ? "Transfer from the Trust Fund to the General Fund" : h.typeOther || "", reason: h.reason || "", mode: h.mode || "", ref: h.ref || "", location: h.location || "",
+        transferType: fundMove ? "" : h.transferType || "", typeOther: fundMove ? "" : h.typeOther || "", reason: h.reason || "", mode: h.mode || "", ref: h.ref || "", location: h.location || "",
         approvedBy: h.approvedBy || {}, issuedBy: h.issuedBy || {}, lines, total: round2(lines.reduce((t, l) => t + l.amount, 0)),
         carryingTotal: round2(lines.reduce((t, l) => t + l.carrying, 0)),
         status: "done", needsPosting, posting: { posted: false }, createdBy: me(), createdAt: serverTimestamp(), updatedAt: serverTimestamp()
@@ -1366,7 +1367,7 @@ export function cancelMovement(id, reason) {
       for (const l of m.lines) snaps.push(await tx.get(doc(db, "assets", l.assetId)));
       snaps.forEach((x, i) => {
         const l = m.lines[i], a = x.data();
-        tx.update(x.ref, { status: l.prevStatus || "active", disposal: null, holder: l.prevHolder || a.holder, history: [...(a.history || []), stamp(`${m.docType.toUpperCase()} ${m.number} cancelled`, reason)], updatedAt: serverTimestamp() });
+        tx.update(x.ref, { status: l.prevStatus || "active", disposal: null, holder: l.prevHolder || a.holder, history: [...(a.history || []), stamp(`${movementLabel(m)} cancelled`, reason)], updatedAt: serverTimestamp() });
       });
       tx.update(ref, { status: "cancelled", cancel: { reason, by: me(), at: new Date().toISOString() }, updatedAt: serverTimestamp() });
     });

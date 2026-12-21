@@ -19,7 +19,7 @@ const today = () => manilaToday();
 const nowPeriod = () => periodOf(today());
 const STATUS = { active: ["In use", "b-ok"], returned: ["Returned to GSO", "b-info"], disposed: ["Disposed", "b-dark"], cancelled: ["Cancelled", ""] };
 const statusBadge = s => `<span class="badge ${STATUS[s]?.[1] || ""}">${esc(STATUS[s]?.[0] || s)}</span>`;
-const DOC_NAMES = { ptr: "PTR", itr: "ITR", prs: "PRS", rrsp: "RRSP", dsp: "Disposal" };
+const DOC_NAMES = { ptr: "PTR", itr: "ITR", prs: "PRS", rrsp: "RRSP", dsp: "Disposal", fund: "Transfer to General Fund" };
 const accum = (a, runs) => a.itemType === "ppe" ? accumAsOf(a, nowPeriod(), runs) : 0;
 
 /* ---------------- registries ---------------- */
@@ -262,7 +262,7 @@ function linkedDocsCard(a) {
   for (const d of docs) rows.push([esc(d.docType.toUpperCase()), `<a href="#/issuances/${esc(d.id)}">${esc(d.number)}</a>${d.date ? `<span class="xs muted"> · ${fmtDate(d.date)}</span>` : ""}`,
     d.status === "cancelled" ? `<span class="badge">Cancelled</span>` : jev(d.posting)]);
   for (const m of S.d.movements.filter(x => (x.lines || []).some(l => l.assetId === a.id)).sort((x, y) => String(x.date).localeCompare(String(y.date))))
-    rows.push([esc(String(m.docType || m.kind).toUpperCase()), `<a href="#/movements/${esc(m.id)}">${esc(m.number)}</a>${m.date ? `<span class="xs muted"> · ${fmtDate(m.date)}</span>` : ""}`,
+    rows.push([m.docType === "fund" ? "FUND" : esc(String(m.docType || m.kind).toUpperCase()), `<a href="#/movements/${esc(m.id)}">${esc(m.docType === "fund" ? "Transfer to General Fund" : m.number)}</a>${m.date ? `<span class="xs muted"> · ${fmtDate(m.date)}</span>` : ""}`,
       m.status === "cancelled" ? `<span class="badge">Cancelled</span>` : m.needsPosting ? jev(m.posting) : ""]);
   // an addition depreciated separately: the record it is attached to; on that record, its additions
   const parent = a.parentAssetId && assetById(a.parentAssetId);
@@ -291,10 +291,10 @@ function movementModal(kind, assets) {
   const s = settings(), sx = assets[0].itemType === "sx", runs = S.d.depr;
   const dt = movementDocType(kind, assets[0].itemType);
   const fundMove = kind === "fund";
-  const title = fundMove ? `Transfer to the General Fund (${sx ? "ITR" : "PTR"})` : kind === "transfer" ? (sx ? "Inventory Transfer Report (ITR)" : "Property Transfer Report (PTR)") : kind === "return" ? (sx ? "Receipt of Returned Semi-Expendable Property (RRSP)" : "Property Return Slip (PRS)") : "Dispose of property";
+  const title = fundMove ? "Transfer to the General Fund" : kind === "transfer" ? (sx ? "Inventory Transfer Report (ITR)" : "Property Transfer Report (PTR)") : kind === "return" ? (sx ? "Receipt of Returned Semi-Expendable Property (RRSP)" : "Property Return Slip (PRS)") : "Dispose of property";
   const carrying = a => a.itemType === "ppe" ? round2(a.cost - accumAsOf(a, nowPeriod(), runs)) : a.cost;
   const users = activeUsers();
-  const m = openModal(`<h2>${esc(title)}</h2>${fundMove ? `<p class="muted small">From the <b>Trust Fund</b> to the <b>General Fund</b>, which holds the property and records its depreciation. The accountable officers stay the same. The items move to the General Fund once Accounting posts this ${sx ? "ITR" : "PTR"} (JEV), effective on its date.</p>`
+  const m = openModal(`<h2>${esc(title)}</h2>${fundMove ? `<p class="muted small">From the <b>Trust Fund</b> to the <b>General Fund</b>, which holds the property and records its depreciation. The accountable officers stay the same. The items move to the General Fund once Accounting posts the transfer (JEV), effective on its date.</p>`
     : `<p class="muted small">From <b>${esc(assets[0].holder?.name || "—")}</b>${assets[0].holder?.office ? ` · ${esc(assets[0].holder.office)}` : ""} · ${esc(fundName(assets[0].fund))}</p>`}
     <div class="table-wrap"><table class="lines"><thead><tr><th>Item</th><th class="right">Cost</th>${sx && !["dispose", "fund"].includes(kind) ? `<th class="right">Qty to ${kind}</th>` : ""}<th>Condition</th>${kind === "dispose" ? `<th class="right">Carrying amount</th>` : ""}</tr></thead>
     <tbody>${assets.map(a => `<tr data-id="${esc(a.id)}"><td><b>${esc(a.propertyNo || "—")}</b> ${esc(a.description)}</td><td class="right">${num(a.cost)}</td>
@@ -303,7 +303,7 @@ function movementModal(kind, assets) {
       ${kind === "dispose" ? `<td class="right">${num(carrying(a))}</td>` : ""}</tr>`).join("")}</tbody></table></div>
     <form class="grid g2" id="mf" style="margin-top:1rem">
       <div><label class="req">Date</label><input type="date" name="date" value="${today()}"></div>
-      ${numberingFor(S.settings, dt).mode === "manual" ? `<div><label class="req">${esc(DOC_NAMES[dt])} No.</label><input name="number" placeholder="as on the printed form"></div>` : ""}
+      ${!fundMove && numberingFor(S.settings, dt).mode === "manual" ? `<div><label class="req">${esc(DOC_NAMES[dt])} No.</label><input name="number" placeholder="as on the printed form"></div>` : ""}
       ${kind === "transfer" ? `<div><label>Transfer type</label><select name="transferType">${opts(TRANSFER_TYPES, "reassignment")}</select></div>
         <div><label class="req">To (accountable officer)</label><input name="toName" list="ulist" autocomplete="off"></div>
         <div><label>Position</label><input name="toPos"></div>
@@ -314,10 +314,10 @@ function movementModal(kind, assets) {
       ${kind === "dispose" ? `<div><label class="req">Mode of disposal</label><select name="mode">${opts(DISPOSAL_MODES, "", "Choose")}</select></div>
         <div class="spanall"><label>Reference (IIRUP no., sales invoice, police report…)</label><input name="ref"></div>` : ""}
       <div class="spanall"><label>${["transfer", "fund"].includes(kind) ? "Reason for transfer" : kind === "return" ? "Reason for return" : "Remarks"}</label><input name="reason"></div>
-      ${kind !== "return" ? `<div><label>Approved by</label><input name="aName" value="${esc(s.signatories.approver)}"></div><div><label>Position</label><input name="aPos" value="${esc(s.signatories.approverPosition)}"></div>` : ""}
-      ${["transfer", "fund"].includes(kind) ? `<div><label>Released / issued by (Property Officer)</label><input name="iName" value="${esc(s.signatories.propertyCustodian || S.account?.displayName || "")}"></div><div><label>Position</label><input name="iPos" value="${esc(s.signatories.propertyCustodianPosition || "Supply and/or Property Custodian")}"></div>` : ""}
+      ${!["return", "fund"].includes(kind) ? `<div><label>Approved by</label><input name="aName" value="${esc(s.signatories.approver)}"></div><div><label>Position</label><input name="aPos" value="${esc(s.signatories.approverPosition)}"></div>` : ""}
+      ${kind === "transfer" ? `<div><label>Released / issued by (Property Officer)</label><input name="iName" value="${esc(s.signatories.propertyCustodian || S.account?.displayName || "")}"></div><div><label>Position</label><input name="iPos" value="${esc(s.signatories.propertyCustodianPosition || "Supply and/or Property Custodian")}"></div>` : ""}
       <div class="spanall form-msg err" id="mm"></div>
-      <div class="spanall modal-actions"><button type="button" class="btn" data-x>Cancel</button><button class="btn ${kind === "dispose" ? "danger solid" : "primary"}" type="submit">Save ${esc(DOC_NAMES[dt])}</button></div></form>`, { size: "wide" });
+      <div class="spanall modal-actions"><button type="button" class="btn" data-x>Cancel</button><button class="btn ${kind === "dispose" ? "danger solid" : "primary"}" type="submit">${fundMove ? "Transfer" : `Save ${esc(DOC_NAMES[dt])}`}</button></div></form>`, { size: "wide" });
   $("[data-x]", m).onclick = () => m.close();
   const f = $("#mf", m);
   if (f.toName) f.toName.addEventListener("change", () => { const u = users.find(x => x.displayName === f.toName.value); if (u) { f.toPos.value = u.position || ""; f.toOffice.value = u.office || ""; } });
@@ -332,7 +332,7 @@ function movementModal(kind, assets) {
       approvedBy: { name: v.aName || "", position: v.aPos || "" }, issuedBy: { name: v.iName ?? s.signatories.propertyCustodian, position: v.iPos ?? s.signatories.propertyCustodianPosition } };
     $("#mm", m).textContent = "";
     busy(e.submitter, async () => {
-      try { const out = await saveMovement(kind, assets.map(a => a.id), h); m.close(); clean(); toast(`${DOC_NAMES[out.docType]} ${out.number} saved.`, "ok"); location.hash = `#/movements/${out.id}`; }
+      try { const out = await saveMovement(kind, assets.map(a => a.id), h); m.close(); clean(); toast(fundMove ? "Transferred — the items move to the General Fund once Accounting posts it." : `${DOC_NAMES[out.docType]} ${out.number} saved.`, "ok"); location.hash = `#/movements/${out.id}`; }
       catch (err) { $("#mm", m).textContent = err.message; throw err; }
     }).catch(() => {});
   };
@@ -363,10 +363,11 @@ movements.deps = ["r:movements", "fund"];
 export function movement(main, [id]) {
   const x = S.d.movements.find(m => m.id === id);
   if (!x) { main.innerHTML = `<div class="notice warn">Document not found.</div>`; return; }
+  const fund = x.docType === "fund";
   main.innerHTML = `<div class="page-head"><div><h1>${esc(DOC_NAMES[x.docType])} ${esc(x.number)}</h1><p>${fmtDate(x.date)} · ${esc(fundName(x.fund))}</p></div>
-      <div class="btn-row" id="acts"><button class="btn primary" id="print">Print</button>${x.status !== "cancelled" ? `<button class="btn" id="dms">Send to DMS</button>` : ""}${can("issue") && x.status !== "cancelled" ? `<button class="btn" id="ed">Edit printed details</button>` : ""}${canRenumber(x) ? `<button class="btn" id="renum">Change ${esc(DOC_NAMES[x.docType])} No.</button>` : ""}${can("issue") && x.status !== "cancelled" && !x.posting?.posted ? `<button class="btn danger" id="cancel">Cancel</button>` : ""}</div></div>
+      <div class="btn-row" id="acts">${fund ? "" : `<button class="btn primary" id="print">Print</button>${x.status !== "cancelled" ? `<button class="btn" id="dms">Send to DMS</button>` : ""}${can("issue") && x.status !== "cancelled" ? `<button class="btn" id="ed">Edit printed details</button>` : ""}`}${!fund && canRenumber(x) ? `<button class="btn" id="renum">Change ${esc(DOC_NAMES[x.docType])} No.</button>` : ""}${can("issue") && x.status !== "cancelled" && !x.posting?.posted ? `<button class="btn danger" id="cancel">Cancel</button>` : ""}</div></div>
     ${x.status === "cancelled" ? `<div class="notice bad">Cancelled — ${esc(x.cancel?.reason)}</div>`
-      : x.posting?.posted ? "" : (signed => nextSteps(`Next for this ${DOC_NAMES[x.docType]}`, [
+      : x.posting?.posted ? "" : fund ? `<div class="notice info">Waiting for Accounting to post it (JEV). The items then move to the General Fund.</div>` : (signed => nextSteps(`Next for this ${DOC_NAMES[x.docType]}`, [
         [`<a href="#" data-printlink>Print the ${esc(DOC_NAMES[x.docType])}</a> and have it signed`, signed],
         ["Attach the signed copy below", signed],
         ...(x.needsPosting ? [["Accounting posts it (JEV)", false]] : [])
@@ -384,9 +385,9 @@ export function movement(main, [id]) {
       <tbody>${x.lines.map(l => `<tr class="click" onclick="location.hash='#/assets/${esc(l.assetId)}'"><td>${esc(l.propertyNo || "—")}</td><td>${esc(l.description)}</td><td class="right">${qty(l.qty)}</td><td class="right">${num(l.amount)}</td>${x.docType === "dsp" ? `<td class="right">${num(l.carrying)}</td>` : ""}<td>${esc(l.condition)}</td></tr>`).join("")}</tbody></table></div></div>`;
   attachmentsCard($("#att", main), { type: "movement", id: x.id, office: x.to?.office || x.from?.office || "", fund: x.fund, label: `${DOC_NAMES[x.docType]} ${x.number}` },
     { defaultLabel: { ptr: "Signed PTR / ITR", itr: "Signed PTR / ITR", prs: "Signed PRS / RRSP", rrsp: "Signed PRS / RRSP", dsp: "Disposal / IIRUP document" }[x.docType], title: `Signed ${DOC_NAMES[x.docType]} and other attachments` });
-  $("#print", main).onclick = () => printForm(movementHtml(x), x.docType === "dsp" ? "landscape" : "portrait");
+  $("#print", main) && ($("#print", main).onclick = () => printForm(movementHtml(x), x.docType === "dsp" ? "landscape" : "portrait"));
   // Send to DMS (js/dms.js): the printed PTR / ITR / PRS / RRSP / disposal document goes to DMS for the sender's office
-  mountDms($("#dms", main), $("#dms-status", main), {
+  !fund && mountDms($("#dms", main), $("#dms-status", main), {
     sourceId: `movement:${x.id}`, sourceNo: `${DOC_NAMES[x.docType]} ${x.number}`, typeCode: x.docType === "dsp" ? "IIRUP" : DOC_NAMES[x.docType],
     typeName: { ptr: "Property Transfer Report", itr: "Inventory Transfer Report", prs: "Property Return Slip", rrsp: "Receipt of Returned Semi-Expendable Property", dsp: "Disposal of Property" }[x.docType] || DOC_NAMES[x.docType],
     title: [x.from?.name, x.to?.name || x.mode].filter(Boolean).join(" → ") || `${DOC_NAMES[x.docType]} ${x.number}`, refNo: x.number, amount: x.total,

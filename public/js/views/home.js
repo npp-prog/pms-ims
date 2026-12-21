@@ -99,7 +99,7 @@ function hits(r) {
   const grp = (title, list, fn) => list.length ? `<h4>${esc(title)} <span class="xs muted">${list.length}</span></h4>${list.map(fn).join("")}` : "";
   const html = grp("Property", r.assets, a => `<a href="#/assets/${esc(a.id)}"><b>${esc(a.propertyNo || "—")}</b> ${esc(a.description)} <span class="xs muted">${esc(a.holder?.name || "")} · ${esc(a.status)}</span></a>`)
     + grp("PAR / ICS / RIS", r.docs, d => `<a href="#/issuances/${esc(d.id)}"><b>${esc(d.docType.toUpperCase())} ${esc(d.number)}</b> ${esc(d.recipient?.name || "")} <span class="xs muted">${esc(d.recipient?.office || "")} · ${money(d.total)}</span></a>`)
-    + grp("Transfers, returns and disposals", r.movements, x => `<a href="#/movements/${esc(x.id)}"><b>${esc(x.docType.toUpperCase())} ${esc(x.number)}</b> ${esc(x.from?.name || "")} → ${esc(x.to?.name || x.mode || "")}</a>`)
+    + grp("Transfers, returns and disposals", r.movements, x => `<a href="#/movements/${esc(x.id)}"><b>${esc(x.docType === "fund" ? "Transfer to General Fund" : `${x.docType.toUpperCase()} ${x.number}`)}</b> ${esc(x.from?.name || "")} → ${esc(x.to?.name || x.mode || "")}</a>`)
     + grp("Repairs", r.repairs, x => `<a href="#/repairs/${esc(x.id)}"><b>${x.jobOrderNo ? `JO ${esc(x.jobOrderNo)}` : "Repair request"}</b> ${esc(x.description || "")} <span class="xs muted">${money(x.totalCost)}</span></a>`)
     + grp("AIRs", r.airs, a => `<a href="#/airs/${esc(a.id)}"><b>AIR ${esc(a.airNo)}</b> ${esc(a.supplier)} <span class="xs muted">${esc(a.office)}</span></a>`)
     + grp("Construction in Progress", r.cip, p => `<a href="#/cip/${esc(p.id)}"><b>CIP ${esc(p.cipNo)}</b> ${esc(p.name)}</a>`);

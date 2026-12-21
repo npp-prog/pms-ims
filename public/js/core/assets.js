@@ -137,7 +137,9 @@ export function checkMovement(assets, kind) {
   if (kind === "return" && assets.some(a => a.status === "returned")) return "Some items are already returned to the GSO.";
   return "";
 }
-export const movementDocType = (kind, itemType) => ["transfer", "fund"].includes(kind) ? (itemType === "ppe" ? "ptr" : "itr") : kind === "return" ? (itemType === "ppe" ? "prs" : "rrsp") : "dsp";
+/** How a transfer / return / disposal is named: its form and number; a fund transfer has neither. */
+export const movementLabel = m => m.docType === "fund" ? "Transfer to General Fund" : `${m.docType === "dsp" ? "Disposal" : String(m.docType).toUpperCase()} ${m.number}`;
+export const movementDocType = (kind, itemType) => kind === "fund" ? "fund" : kind === "transfer" ? (itemType === "ppe" ? "ptr" : "itr") : kind === "return" ? (itemType === "ppe" ? "prs" : "rrsp") : "dsp";
 
 /* ---------------- Trial Balance ---------------- */
 /** Paste or CSV rows: code, name, debit, credit (tab or comma separated, header lines ignored). */

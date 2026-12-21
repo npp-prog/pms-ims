@@ -388,7 +388,9 @@ service cloud.firestore {
     match /movements/{id} {
       allow read: if viewer();
       allow create: if issuer()
-        && request.resource.data.docType in ['ptr', 'itr', 'prs', 'rrsp', 'dsp']
+        && request.resource.data.docType in ['ptr', 'itr', 'prs', 'rrsp', 'dsp', 'fund']
+        // a transfer to the General Fund has no form and no number
+        && (request.resource.data.docType != 'fund' || (request.resource.data.number == '' && request.resource.data.needsPosting == true))
         && validFund(request.resource.data.fund)
         && request.resource.data.status == 'done' && request.resource.data.posting.posted == false;
       allow update: if

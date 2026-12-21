@@ -2,10 +2,10 @@
 // the GSO. Made when the GSO inspects an End-User's Delivery Report (its non-inventoriable lines); the GSO can correct it,
 // Accounting posts it. It never enters the inventory or the registries.
 import { S, can, role, settings, airById } from "../state.js";
-import { officeSelect, $, $$, esc, uid, busy, money, num, qty, fmtDate, manilaToday, opts, renderTable, confirmBox, B, downloadCSV, actionBar } from "../ui.js";
-import { FUNDS, fundName } from "../core/catalog.js";
-import { CCAR_COMPONENTS, ccarLines, ccarTotals, validateCcar } from "../core/logic.js";
-import { saveCcar, cancelCcar, setPosting, markCarRepairLines } from "../data.js";
+import { officeSelect, $, $$, esc, uid, busy, money, num, qty, fmtDate, manilaToday, opts, renderTable, confirmBox, B, downloadCSV, actionBar, openModal, toast, accountOpts } from "../ui.js";
+import { FUNDS, fundName, CATEGORIES, ACCOUNTS_BY_CATEGORY } from "../core/catalog.js";
+import { CCAR_COMPONENTS, ccarLines, ccarTotals, validateCcar, numberingFor } from "../core/logic.js";
+import { saveCcar, cancelCcar, setPosting, markCarRepairLines, moveCarLinesToAir } from "../data.js";
 import { printForm, ccarHtml } from "../print.js";
 import { attachmentsCard } from "./attachments.js";
 import { canRenumber, renumberDialog } from "./common.js";
@@ -141,7 +141,7 @@ export function detail(main, [id]) {
   const canMark = c.status === "accepted" && (can("issue") || (role() === "enduser" && !!S.account?.office && S.account.office === c.office));
   main.innerHTML = `<div class="page-head"><div><h1>CAR ${esc(c.number)}</h1><p>${esc(fundName(c.fund))} · ${esc(c.office)} · ${esc(c.supplier)} · non-inventoriable</p></div>
       <div class="btn-row">${badge(c)}</div></div>
-    ${c.status === "cancelled" ? `<div class="notice bad"><b>Cancelled</b>${c.cancel?.reason ? ` — ${esc(c.cancel.reason)}` : ""}${c.fromAirId ? ". The Delivery Report went back to GSO inspection." : ""}</div>` : ""}
+    ${c.status === "cancelled" ? `<div class="notice bad"><b>Cancelled</b>${c.cancel?.reason ? ` — ${esc(c.cancel.reason)}` : ""}${c.fromAirId && !c.cancel?.toAir ? ". The Delivery Report went back to GSO inspection." : ""}</div>` : ""}
     <div class="split">
       <div>
         <div class="card"><div class="card-head"><h3>Goods and labor</h3><span class="small muted">Goods ${money(c.goodsTotal)} · Labor ${money(c.laborTotal)}</span></div>
@@ -171,6 +171,7 @@ export function detail(main, [id]) {
           <button class="btn sm" id="print">Print CAR</button>${c.status !== "cancelled" ? `<button class="btn sm primary" id="dms">Send to DMS</button>` : ""}
           ${canRenumber(c) && c.status === "accepted" ? `<button class="btn sm" id="renum">Change CAR No.</button>` : ""}
           ${can("issue") && open ? `<a class="btn sm" href="#/car/${c.id}/edit">Edit</a>${!c.fromAirId || air?.status === "ccar" ? `<button class="btn sm danger" id="cx">Cancel CAR</button>` : ""}` : ""}
+          ${can("issue") && open && c.fromAirId && air && ["approved", "issued", "ccar"].includes(air.status) && (air.status === "ccar" || !air.posting?.posted) ? `<button class="btn sm" id="toair">Move items to AIR</button>` : ""}
           ${can("post") && c.status === "accepted" && c.posting?.posted ? `<button class="btn sm danger" id="un">Unpost</button>` : ""}
         </div></div>
         <div id="att"></div>
@@ -199,10 +200,48 @@ export function detail(main, [id]) {
     const x = await confirmBox({ title: `Cancel CAR ${c.number}?`, body: c.fromAirId ? "The Delivery Report it came from goes back to GSO inspection." : "", fields: [{ name: "reason", label: "Reason", required: true }], confirmText: "Cancel CAR", danger: true });
     if (x) busy(e.target, () => cancelCcar(c.id, x.reason), "CAR cancelled.").catch(() => {});
   });
+  // inventoriable items classified wrongly at inspection: moved to the delivery's AIR (given its AIR No. now if it has none)
+  $("#toair", main) && ($("#toair", main).onclick = () => {
+    const needNo = !air.airNo, manual = needNo && numberingFor(S.settings, "air").mode === "manual";
+    const rows = (c.lines || []).map(l => ({ id: l.id, l, category: "", accountCode: "" }));
+    const m = openModal(`<h2>Move items of CAR ${esc(c.number)} to the AIR</h2>
+      <p class="muted small">For items that are inventoriable — PPE (PAR), Semi-Expendable (ICS) or supplies (RIS) — but were put on the CAR at inspection. They go to ${air.airNo ? `<b>AIR ${esc(air.airNo)}</b>` : "the AIR of this delivery, which takes its AIR No. now"}, ready to issue, and leave the CAR. If every item moves, the CAR is cancelled.</p>
+      <form id="taf" class="grid">${needNo ? `<div class="grid g3"><div><label class="${manual ? "req" : ""}">AIR No.</label><input name="airNo" placeholder="${manual ? "as on the printed AIR" : "blank: the next in the series"}"></div>
+        <div><label class="req">AIR date</label><input type="date" name="airDate" value="${esc(air.airDate || air.date || manilaToday())}"></div></div>` : ""}
+        <div class="table-wrap"><table class="lines"><thead><tr><th>Move</th><th>Item</th><th class="right">Amount</th><th>Classification</th><th>Account</th><th>Stock No. / Property No.</th><th>Useful life</th></tr></thead><tbody id="tal"></tbody></table></div>
+        <div class="form-msg err" id="tam"></div>
+        <div class="modal-actions"><button type="button" class="btn" data-x>Cancel</button><button class="btn primary" type="submit">Move to AIR</button></div></form>`, { size: "wide" });
+    const tb = $("#tal", m), cats = Object.entries(CATEGORIES).map(([k, x]) => [k, x.short]);
+    const draw = () => { tb.innerHTML = rows.map((r, i) => { const l = r.l, held = marked.has(l.id);
+      return `<tr data-i="${i}"><td><input type="checkbox" data-k="on" aria-label="Move ${esc(l.description)}" ${r.on ? "checked" : ""} ${held ? "disabled" : ""}></td>
+        <td><b>${esc(l.description)}</b><div class="xs muted">${qty(l.qty)} ${esc(l.unit)} · ${esc(CCAR_COMPONENTS[l.component] || "")}</div>${held ? `<div class="xs">Marked for the History of Repair: untick it first</div>` : ""}</td>
+        <td class="right">${money(l.amount)}</td>
+        <td>${held ? "" : `<select data-k="category" class="w-md" aria-label="Classification of ${esc(l.description)}"><option value="">Choose…</option>${opts(cats, r.category)}</select>`}</td>
+        <td>${held || !r.category ? "" : `<select data-k="accountCode" class="w-lg" aria-label="Account of ${esc(l.description)}">${accountOpts(ACCOUNTS_BY_CATEGORY[r.category] || [], r.accountCode)}</select>`}</td>
+        <td>${held || !r.category ? "" : r.category === "cons" ? `<input data-k="stockNo" class="w-md" value="${esc(r.stockNo || "")}" placeholder="Stock No.">` : `<input data-k="propertyNo" class="w-md" value="${esc(r.propertyNo || "")}" placeholder="Optional; can be set on the PAR/ICS">`}</td>
+        <td>${held || !r.category || r.category === "cons" ? "" : `<input data-k="usefulLife" class="w-sm" value="${esc(r.usefulLife || "")}">`}</td></tr>`; }).join(""); };
+    draw();
+    tb.addEventListener("change", e => { const tr = e.target.closest("tr"), k = e.target.dataset.k; if (!tr || !k) return;
+      const r = rows[+tr.dataset.i]; r[k] = k === "on" ? e.target.checked : e.target.value;
+      if (k === "category") { r.accountCode = ""; r.on = true; draw(); } });
+    tb.addEventListener("input", e => { const tr = e.target.closest("tr"), k = e.target.dataset.k; if (tr && k && e.target.tagName === "INPUT" && k !== "on") rows[+tr.dataset.i][k] = e.target.value; });
+    $("[data-x]", m).onclick = () => m.close();
+    $("#taf", m).onsubmit = e => {
+      e.preventDefault();
+      const picks = rows.filter(r => r.on).map(r => ({ id: r.id, category: r.category, accountCode: r.accountCode || "", stockNo: r.stockNo || "", propertyNo: r.propertyNo || "", usefulLife: r.usefulLife || "" }));
+      if (!picks.length) { $("#tam", m).textContent = "Tick the items to move."; return; }
+      const no = e.target.airNo?.value.trim() || "";
+      if (manual && !no) { $("#tam", m).textContent = "Enter the AIR No. — numbering is set to manual."; return; }
+      let r = {};
+      busy(e.submitter, async () => { try { r = await moveCarLinesToAir(c.id, picks, no, e.target.airDate?.value || ""); m.close();
+        toast(`Moved to AIR ${r.airNo}.${r.carCancelled ? ` CAR ${c.number} had nothing left and is cancelled.` : ""}`, "ok"); location.hash = `#/airs/${r.airId}`; }
+        catch (err) { $("#tam", m).textContent = err.message; throw err; } }).catch(() => {});
+    };
+  });
   $("#un", main) && ($("#un", main).onclick = async e => {
     if (await confirmBox({ title: `Unpost CAR ${c.number}?`, body: "Use this only to correct a posting made in error.", confirmText: "Unpost", danger: true }))
       busy(e.target, () => setPosting("ccar", c.id, null), "Posting removed.").catch(() => {});
   });
-  actionBar(main, "#acts", { next: [], rare: ["#renum", "#cx", "#un"] });
+  actionBar(main, "#acts", { next: [], rare: ["#renum", "#toair", "#cx", "#un"] });
 }
 detail.deps = ["r:ccars", "r:airs", "r:attachments", "r:repairs"];

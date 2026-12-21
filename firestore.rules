@@ -198,7 +198,7 @@ service cloud.firestore {
           && validFund(request.resource.data.fund)
           && onlyChanged(['fund', 'date', 'office', 'supplier', 'poNo', 'poDate', 'invNo', 'invDate', 'purpose', 'lines', 'total', 'status', 'history', 'updatedAt', 'submittedAt']))
         // GSO inspects: approves (giving the AIR its number; the GSO may correct the items) or returns a submitted AIR
-        || (issuer() && resource.data.status == 'submitted'
+        || (resource.data.status == 'submitted' && issuer()
           && request.resource.data.status in ['approved', 'returned']
           // returned: no number; approved: it has one — the one given now, or the one it already had
           && ((request.resource.data.status == 'returned' && request.resource.data.airNo == resource.data.airNo)
@@ -217,9 +217,8 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['date', 'office', 'supplier', 'poNo', 'poDate', 'invNo', 'invDate', 'purpose', 'lines', 'total', 'history', 'updatedAt'])
           && issuer())
         // GSO issues or cancels documents: issued quantities and the resulting status
-        || (issuer() && resource.data.status in ['approved', 'issued']
-          && request.resource.data.status in ['approved', 'issued']
-          && onlyChanged(['lines', 'status', 'history', 'updatedAt', 'total', 'airDate']))
+        || (resource.data.status in ['approved', 'issued'] && request.resource.data.status in ['approved', 'issued']
+          && onlyChanged(['lines', 'status', 'history', 'updatedAt', 'total', 'airDate']) && issuer())
         // GSO renumbers an AIR dated 2026
         || (issuer() && in2026(resource.data) && resource.data.airNo != '' && request.resource.data.airNo is string
           && request.resource.data.airNo.size() > 0 && onlyChanged(['airNo', 'history', 'updatedAt']))
@@ -228,23 +227,36 @@ service cloud.firestore {
           && onlyChanged(['posting', 'history', 'updatedAt', 'lines'])
           && (request.resource.data.lines == resource.data.lines || !resource.data.get('posting', {}).get('posted', false)))
         // the GSO moves an approved AIR Accounting has not posted to another fund, its AIR No. claimed there in the same write
-        || (issuer() && resource.data.status in ['approved', 'issued'] && resource.data.get('posting', {}).get('posted', false) == false
+        || (resource.data.status in ['approved', 'issued'] && resource.data.get('posting', {}).get('posted', false) == false && issuer()
           && onlyChanged(['fund', 'history', 'updatedAt']) && validFund(request.resource.data.fund)
           && getAfter(/databases/$(database)/documents/docNumbers/$(request.resource.data.fund + '_air_' + resource.data.airNo)).data.path == 'airs/' + id)
         // the GSO cancels an approved AIR Accounting has not posted (the app checks nothing issued from it is still live)
-        || (issuer() && resource.data.status == 'approved' && request.resource.data.status == 'cancelled'
+        || (resource.data.status == 'approved' && request.resource.data.status == 'cancelled' && issuer()
           && resource.data.get('posting', {}).get('posted', false) == false
           && onlyChanged(['status', 'cancel', 'history', 'updatedAt']))
+        // the GSO moves items between the AIR and its CAR (classified wrongly at inspection), neither posted: the AIR No. stays,
+        // or (a delivery that all went to the CAR) is given now and claimed in the same write; a new CAR is made from this AIR
+        // (cheapest ruling-out tests first: posted, then the keys, so other saves keep their expressions)
+        || (resource.data.get('posting', {}).get('posted', false) == false
+          && request.resource.data.diff(resource.data).affectedKeys().hasAny(['lines', 'ccarId'])
+          && resource.data.status in ['approved', 'issued', 'ccar'] && request.resource.data.status in ['approved', 'issued', 'ccar'] && issuer()
+          && onlyChanged(['lines', 'total', 'status', 'history', 'updatedAt', 'ccarId', 'ccarNo', 'airNo', 'airDate'])
+          && (request.resource.data.airNo == resource.data.airNo
+            || (resource.data.airNo == '' && request.resource.data.airNo is string && request.resource.data.airNo.size() > 0
+              && getAfter(/databases/$(database)/documents/docNumbers/$(resource.data.fund + '_air_' + request.resource.data.airNo)).data.path == 'airs/' + id))
+          && (request.resource.data.get('ccarId', '') == '' && request.resource.data.get('ccarNo', '') == ''
+            || (getAfter(/databases/$(database)/documents/ccars/$(request.resource.data.ccarId)).data.fromAirId == id
+              && getAfter(/databases/$(database)/documents/ccars/$(request.resource.data.ccarId)).data.number == request.resource.data.ccarNo)))
         // its CAR was renumbered: the Delivery Report's copy of the CAR No. follows
-        || (issuer() && resource.data.get('ccarId', '') != '' && onlyChanged(['ccarNo', 'updatedAt'])
+        || (resource.data.get('ccarId', '') != '' && onlyChanged(['ccarNo', 'updatedAt']) && issuer()
           && getAfter(/databases/$(database)/documents/ccars/$(resource.data.ccarId)).data.number == request.resource.data.ccarNo)
         // GSO inspects a Delivery Report with nothing inventoriable: it all goes to a CCAR (created in the same transaction) …
-        || (issuer() && resource.data.status == 'submitted' && request.resource.data.status == 'ccar' && request.resource.data.airNo == resource.data.airNo
+        || (resource.data.status == 'submitted' && request.resource.data.status == 'ccar' && issuer() && request.resource.data.airNo == resource.data.airNo
           && onlyChanged(['status', 'ccarId', 'ccarNo', 'lines', 'total', 'inspection', 'acceptance', 'gsoRemarks', 'approvedBy', 'approvedAt', 'history', 'updatedAt', 'fund'])
           && validFund(request.resource.data.fund)
           && getAfter(/databases/$(database)/documents/ccars/$(request.resource.data.ccarId)).data.fromAirId == id)
         // … and goes back to inspection if that CCAR is cancelled
-        || (issuer() && resource.data.status == 'ccar' && request.resource.data.status == 'submitted'
+        || (resource.data.status == 'ccar' && request.resource.data.status == 'submitted' && issuer()
           && onlyChanged(['status', 'ccarId', 'ccarNo', 'history', 'updatedAt'])
           && getAfter(/databases/$(database)/documents/ccars/$(resource.data.ccarId)).data.status == 'cancelled');
 
@@ -508,9 +520,9 @@ service cloud.firestore {
         && request.resource.data.number is string && request.resource.data.number.size() > 0
         && request.resource.data.lines is list && request.resource.data.lines.size() > 0 && request.resource.data.total is number
         && request.resource.data.status == 'accepted' && request.resource.data.posting.posted == false
-        // only from the GSO's inspection of a Delivery Report, in the same transaction
+        // only from the GSO's inspection of a Delivery Report (or items of its AIR moved here), in the same transaction
         && request.resource.data.fromAirId is string
-        && getAfter(/databases/$(database)/documents/airs/$(request.resource.data.fromAirId)).data.status in ['ccar', 'approved']
+        && getAfter(/databases/$(database)/documents/airs/$(request.resource.data.fromAirId)).data.status in ['ccar', 'approved', 'issued']
         && getAfter(/databases/$(database)/documents/airs/$(request.resource.data.fromAirId)).data.ccarId == id;
       allow update: if
         // the GSO corrects it, or cancels it, while Accounting has not posted it

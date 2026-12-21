@@ -823,6 +823,35 @@ test("the GSO cancels an approved AIR Accounting has not posted", async () => {
 });
 
 
+test("items classified wrongly at inspection: the GSO moves them between the AIR and its CAR, neither posted", async () => {
+  const { writeBatch } = await import("firebase/firestore");
+  const ccar = (o = {}) => ({ fund: "GF", number: "2026-12-0001", date: "2026-12-03", office: "MHO", supplier: "ABC", lines: [{ id: "L9", component: "goods", amount: 500 }], total: 500,
+    status: "accepted", posting: { posted: false }, fromAirId: "A_MV", ...o });
+  await env.withSecurityRulesDisabled(async c => { const d = c.firestore();
+    await setDoc(doc(d, "airs/A_MV"), baseAir({ status: "approved", airNo: "2026-12-0010", lines: [line(), line({ id: "L2", issuedQty: 2 })] }));
+    await setDoc(doc(d, "airs/A_ALL"), baseAir({ status: "ccar", airNo: "", ccarId: "C_ALL", ccarNo: "2026-12-0002", lines: [line({ category: "noninv" })] }));
+    await setDoc(doc(d, "ccars/C_ALL"), ccar({ number: "2026-12-0002", fromAirId: "A_ALL" }));
+    await setDoc(doc(d, "airs/A_POST"), baseAir({ status: "approved", airNo: "2026-12-0011", posting: { posted: true } })); });
+  const g = ctx("gso"), a = ctx("acc");
+  // AIR → a new CAR: the CAR is made from this AIR in the same write
+  let b = writeBatch(g);
+  b.set(doc(g, "ccars/C_NEW"), ccar());
+  b.update(doc(g, "airs/A_MV"), { lines: [line({ id: "L2", issuedQty: 2 })], total: 130000, status: "issued", ccarId: "C_NEW", ccarNo: "2026-12-0001" });
+  await assertSucceeds(b.commit());
+  await assertFails(updateDoc(doc(g, "airs/A_MV"), { ccarId: "C_ALL" }), "only a CAR made from this AIR");
+  await assertFails(updateDoc(doc(g, "airs/A_MV"), { airNo: "OTHER", status: "approved" }), "its AIR No. stays");
+  await assertFails(updateDoc(doc(a, "airs/A_MV"), { status: "ccar" }), "Accounting doesn't move items");
+  await assertFails(updateDoc(doc(g, "airs/A_POST"), { status: "ccar", lines: [] }), "not once Accounting posted the AIR");
+  // CAR → AIR for a delivery that all went to the CAR: the AIR takes its AIR No. now (claimed in the same write); the empty CAR is cancelled
+  await assertFails(updateDoc(doc(g, "airs/A_ALL"), { status: "approved", airNo: "2026-12-0050", ccarId: "", ccarNo: "" }), "not without claiming its AIR No.");
+  b = writeBatch(g);
+  b.set(doc(g, "docNumbers/GF_air_2026-12-0050"), { number: "2026-12-0050", type: "air", path: "airs/A_ALL", by: "gso" });
+  b.update(doc(g, "airs/A_ALL"), { status: "approved", airNo: "2026-12-0050", airDate: "2026-12-03", lines: [line()], total: 130000, ccarId: "", ccarNo: "" });
+  b.update(doc(g, "ccars/C_ALL"), { status: "cancelled", cancel: { reason: "All its items were moved to AIR 2026-12-0050", toAir: "2026-12-0050" } });
+  await assertSucceeds(b.commit());
+  await assertFails(updateDoc(doc(g, "airs/A_ALL"), { status: "submitted" }), "never back to inspection this way");
+});
+
 test("an AIR's fund: set by the GSO at inspection, or moved later with its AIR No.", async () => {
   const { writeBatch } = await import("firebase/firestore");
   await env.withSecurityRulesDisabled(async c => { const d = c.firestore();

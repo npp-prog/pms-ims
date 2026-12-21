@@ -803,6 +803,111 @@ export function cancelCcar(id, reason) {
   });
 }
 
+/* ---------------- moving items between an AIR and its CAR (classified wrongly at inspection) ---------------- */
+const carDate = a => a.inspection?.dateInspected || a.airDate || a.date;
+/** The GSO moves items of an AIR that were classified as inventoriable to the CAR (non-inventoriable). Only items with
+ *  nothing issued from them, while Accounting has posted neither the AIR's supply receipt nor the CAR.
+ *  picks: [{ id, component: "goods" | "labor" }]; ccarNo: when CAR numbering is manual and a new CAR is made. */
+export function moveAirLinesToCar(airId, picks, ccarNo = "") {
+  let out = {};
+  return wrap(async () => {
+    if (!picks?.length) throw fail("Tick the items to move to the CAR.");
+    await runTransaction(db, async tx => {
+      const ref = doc(db, "airs", airId), a = (await tx.get(ref)).data();
+      if (!a || !["approved", "issued"].includes(a.status)) throw fail("Only an inspected AIR (For Issuance or Fully Issued) can have items moved to a CAR.");
+      if (a.posting?.posted) throw fail(`Accounting has posted the receipt of AIR ${a.airNo}: ask Accounting to unpost it first.`);
+      const moving = picks.map(p => ({ p, l: (a.lines || []).find(l => l.id === p.id) }));
+      if (moving.some(x => !x.l)) throw fail("An item was changed meanwhile. Open the AIR again.");
+      const issued = moving.filter(x => (Number(x.l.issuedQty) || 0) > 0).map(x => x.l.description);
+      if (issued.length) throw fail(`Already issued on a PAR / ICS / RIS: ${issued.join(", ")}. Cancel that document first.`);
+      const cref0 = a.ccarId ? doc(db, "ccars", a.ccarId) : null, c0 = cref0 ? (await tx.get(cref0)).data() : null;
+      const car = c0?.status === "accepted" ? c0 : null;
+      if (car?.posting?.posted) throw fail(`Accounting has posted CAR ${car.number}: ask Accounting to unpost it first.`);
+      const add = ccarLines(moving.map(({ p, l }) => ({ id: l.id, component: p.component, description: l.description, specs: l.specs, unit: l.unit, qty: l.qty, unitCost: l.unitCost })));
+      const names = moving.map(x => x.l.description).join("; ");
+      let cref = cref0, number = car?.number;
+      if (car) {
+        const lines = [...(car.lines || []), ...add];
+        tx.update(cref, { lines, ...ccarTotals(lines), history: [...(car.history || []), stamp(`Moved here from AIR ${a.airNo} by the GSO: ${names}`)], updatedAt: serverTimestamp() });
+      } else {
+        cref = doc(collection(db, "ccars"));
+        const cc = await readCounter(tx, a.fund, "ccar", carDate(a), "", ccarNo);
+        useNumber(tx, cc, cref, "ccar"); number = cc.number;
+        tx.set(cref, {
+          fund: a.fund, number, date: carDate(a), office: a.office, supplier: a.supplier, poNo: a.poNo || "", poDate: a.poDate || "",
+          invNo: a.invNo || "", invDate: a.invDate || "", purpose: a.purpose || "", lines: add, ...ccarTotals(add),
+          verification: { date: a.inspection?.dateInspected || "", ok: !!a.inspection?.inspectedOk, name: a.inspection?.inspectorName || "", position: "General Services Officer" },
+          acceptance: { date: a.acceptance?.dateReceived || "", status: a.acceptance?.status || "complete", partialNote: a.acceptance?.partialNote || "" },
+          receipt: { date: a.acceptance?.dateReceived || "", ok: true, name: a.endUserName || "", designation: a.office || "" },
+          fromAirId: airId, fromAirNo: a.airNo || "", endUserUid: a.endUserUid || "", endUserName: a.endUserName || "", status: "accepted", posting: { posted: false }, encodedBy: me(),
+          history: [stamp(`Items of AIR ${a.airNo} moved here by the GSO (non-inventoriable): ${names}`)], createdAt: serverTimestamp(), updatedAt: serverTimestamp()
+        });
+      }
+      const ids = new Set(picks.map(p => p.id)), left = (a.lines || []).filter(l => !ids.has(l.id));
+      // nothing inventoriable left: the delivery is all on the CAR (its lines kept for reference, as at inspection)
+      const lines = left.length ? left : (a.lines || []).map(l => ({ ...l, category: "noninv", accountCode: "", stockNo: "", propertyNo: "", usefulLife: "",
+        component: picks.find(p => p.id === l.id)?.component === "labor" ? "labor" : "goods" }));
+      const status = !left.length ? "ccar" : left.every(l => remainingQty(l) <= 0) ? "issued" : "approved";
+      tx.update(ref, { lines, total: linesTotal(lines), status, ccarId: cref.id, ccarNo: number,
+        history: [...(a.history || []), stamp(`Moved to CAR ${number} by the GSO (non-inventoriable): ${names}`)], updatedAt: serverTimestamp() });
+      out = { ccarId: cref.id, ccarNo: number, status };
+    });
+    audit("air_to_car", "air", airId, { ccarNo: out.ccarNo, lines: picks.length });
+    return out;
+  });
+}
+
+/** The GSO moves items of a CAR that are inventoriable to the AIR of the same delivery, classified as at inspection.
+ *  picks: [{ id, category, accountCode, stockNo, propertyNo, usefulLife }]; airNo / airDate: when the delivery has no AIR
+ *  No. yet (it all went to the CAR at inspection). A CAR left with no items is cancelled. */
+export function moveCarLinesToAir(carId, picks, airNo = "", airDate = "") {
+  let out = {};
+  return wrap(async () => {
+    if (!picks?.length) throw fail("Tick the items to move to the AIR.");
+    await runTransaction(db, async tx => {
+      const cref = doc(db, "ccars", carId), c = (await tx.get(cref)).data();
+      if (!c || c.status !== "accepted") throw fail("This CAR is cancelled.");
+      if (c.posting?.posted) throw fail(`Accounting has posted CAR ${c.number}: ask Accounting to unpost it first.`);
+      if (!c.fromAirId) throw fail("This CAR has no Delivery Report to move its items to.");
+      const ref = doc(db, "airs", c.fromAirId), a = (await tx.get(ref)).data();
+      if (!a || !["approved", "issued", "ccar"].includes(a.status)) throw fail("Its Delivery Report is not inspected or is cancelled.");
+      if (a.status !== "ccar" && a.posting?.posted) throw fail(`Accounting has posted the receipt of AIR ${a.airNo}: ask Accounting to unpost it first.`);
+      const moving = picks.map(p => ({ p, l: (c.lines || []).find(l => l.id === p.id) }));
+      if (moving.some(x => !x.l)) throw fail("An item was changed meanwhile. Open the CAR again.");
+      const marked = moving.filter(x => (c.repairLines || []).includes(x.l.id)).map(x => x.l.description);
+      if (marked.length) throw fail(`Marked for the History of Repair: ${marked.join(", ")}. Untick it first.`);
+      const keep = a.status === "ccar" ? [] : (a.lines || []), taken = new Set(keep.map(l => l.id));
+      const add = moving.map(({ p, l }) => {
+        const cons = p.category === "cons";
+        return { id: taken.has(l.id) ? Math.random().toString(36).slice(2, 10) : l.id, description: l.description, specs: l.specs || "", unit: l.unit,
+          qty: round2(l.qty), unitCost: round2(l.unitCost), amount: round2(l.qty * l.unitCost), kind: cons ? "supplies" : "equipment",
+          category: p.category, accountCode: p.accountCode || "", stockNo: cons ? String(p.stockNo || "").trim().toUpperCase() : "",
+          propertyNo: cons ? "" : String(p.propertyNo || "").trim(), usefulLife: cons ? "" : String(p.usefulLife || "").trim(), issuedQty: 0 };
+      });
+      const errs = validateInspection({ inspection: { dateInspected: "x", inspectedOk: true }, acceptance: { dateReceived: "x" }, lines: add });
+      if (errs.length) throw fail(errs[0].replace(/^Item (\d+)/, (_, i) => add[i - 1]?.description || `Item ${i}`));
+      // no AIR No. yet: it takes one now, in the delivery's fund
+      let number = a.airNo || "", date = a.airDate || "";
+      if (!number) {
+        date = airDate || a.airDate || a.date;
+        const ca = await readCounter(tx, a.fund, "air", date, "", airNo);
+        useNumber(tx, ca, ref, "air"); number = ca.number;
+      }
+      const ids = new Set(picks.map(p => p.id)), left = (c.lines || []).filter(l => !ids.has(l.id));
+      const names = moving.map(x => x.l.description).join("; ");
+      if (left.length) tx.update(cref, { lines: left, ...ccarTotals(left), history: [...(c.history || []), stamp(`Moved to AIR ${number} by the GSO (inventoriable): ${names}`)], updatedAt: serverTimestamp() });
+      else tx.update(cref, { status: "cancelled", cancel: { reason: `All its items were moved to AIR ${number} (inventoriable)`, toAir: number, by: me(), at: new Date().toISOString() }, updatedAt: serverTimestamp() });
+      const lines = [...keep, ...add];
+      tx.update(ref, { lines, total: linesTotal(lines), status: "approved", airNo: number, ...(date ? { airDate: date } : {}),
+        ...(left.length ? {} : { ccarId: "", ccarNo: "" }),
+        history: [...(a.history || []), stamp(`Moved here from CAR ${c.number} by the GSO (inventoriable)${a.airNo ? "" : ` — AIR No. ${number}`}: ${names}`)], updatedAt: serverTimestamp() });
+      out = { airId: c.fromAirId, airNo: number, carCancelled: !left.length };
+    });
+    audit("car_to_air", "ccar", carId, { airNo: out.airNo, lines: picks.length });
+    return out;
+  });
+}
+
 /* ---------------- RSMI: the GSO puts unposted RIS on an RSMI; Accounting posts the RSMI with its RIS ---------------- */
 export function createRsmi(fund, risIds, period) {
   return wrap(async () => {

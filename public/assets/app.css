@@ -1213,3 +1213,4 @@ a.lm-item:hover { background: #f3f8f9; }
 .pnote-list li:first-child { border-top: 0; }
 .pnote-list li.resolved .pnote-text { color: var(--muted, #6b7280); text-decoration: line-through; }
 .pnote-acts { margin-top: .35rem; }
+tr.subtotal td { background: var(--surface-2, #f4f6f8); border-top: 1px solid var(--line, #dde3e8); }

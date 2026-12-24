@@ -14,7 +14,7 @@ const monthName = p => new Date(`${p}-01T00:00:00`).toLocaleDateString("en-PH", 
 
 export function reports(main) {
   main.innerHTML = `<div class="page-head"><div><h1>Reports</h1></div></div>
-    <div class="tabs">${[["rsmi", "RSMI"], ["accounts", "Summary by Account"], ["monitor", "AIR Monitoring"], ["parmon", "PAR Monitoring"], ["icsmon", "ICS Monitoring"], ["carmon", "CAR Monitoring"], ["accountability", "Accountability"], ["disposed", "Disposed / Retired"]].map(([k, l]) => `<button data-t="${k}" class="${st.tab === k ? "active" : ""}">${l}</button>`).join("")}</div>
+    <div class="tabs">${[["rsmi", "RSMI"], ["accounts", "Summary by Account"], ["posted", "Posted by JEV"], ["monitor", "AIR Monitoring"], ["parmon", "PAR Monitoring"], ["icsmon", "ICS Monitoring"], ["carmon", "CAR Monitoring"], ["accountability", "Accountability"], ["disposed", "Disposed / Retired"]].map(([k, l]) => `<button data-t="${k}" class="${st.tab === k ? "active" : ""}">${l}</button>`).join("")}</div>
     <div class="card"><div class="table-tools" data-nodirty ${["accountability", "disposed"].includes(st.tab) ? "hidden" : ""}>
       <div ${st.tab === "rsmi" ? "hidden" : ""}><label>From</label><input type="date" id="from" value="${st.from}"></div><div ${st.tab === "rsmi" ? "hidden" : ""}><label>To</label><input type="date" id="to" value="${st.to}"></div>
       <div class="grow"></div><div class="btn-row" style="align-self:flex-end"><button class="btn" id="csv">Download CSV</button><button class="btn primary" id="pr">Print</button></div></div>
@@ -34,6 +34,7 @@ function draw(main) {
   if (st.tab === "disposed") return disposed(out);
   if (st.tab === "rsmi") return rsmiTab(main, out);
   if (["parmon", "icsmon", "carmon"].includes(st.tab)) return docMonitor(main, out, st.tab);
+  if (st.tab === "posted") return postedLedger(main, out);
   if (st.tab === "accounts") {
     const acc = new Map();
     const get = (code, cat) => { if (!acc.has(code)) acc.set(code, { code, cat, received: 0, issued: 0, posted: 0 }); return acc.get(code); };
@@ -126,6 +127,54 @@ function accountability(out) {
   $("#alc", out).onclick = () => printCards(t.rows(), "ledger");
   $("#apc", out).onclick = () => printCards(t.rows(), "property");
   $("#atg", out).onclick = () => printCards(t.rows(), "tags");
+}
+
+/** Posted by JEV: every line Accounting has posted (the Posted column of Summary by Account — supplies when the AIR
+ *  receipt is posted, PAR / ICS when posted), by posting date, JEV No. and account, with a running total per account
+ *  (or per JEV). */
+function postedEntries() {
+  const out = [];
+  const add = (p, code, amount, src, href) => out.push({ date: p.date || "", jev: String(p.ref || "").trim(), remarks: String(p.remarks || "").trim(), code: code || "", amount: round2(Number(amount) || 0), src, href });
+  for (const a of fundAirs()) if (["approved", "issued"].includes(a.status) && a.posting?.posted)
+    for (const l of a.lines || []) if (l.category === "cons") add(a.posting, l.accountCode, l.amount, `AIR ${a.airNo} · ${l.description}`, `#/airs/${a.id}`);
+  for (const d of fundDocs()) if (d.status !== "cancelled" && d.docType !== "ris" && d.posting?.posted)
+    for (const l of d.lines || []) add(d.posting, l.accountCode, l.amount, `${d.docType.toUpperCase()} ${d.number} · ${l.description}`, `#/issuances/${d.id}`);
+  return out;
+}
+function postedLedger(main, out) {
+  st.by ||= "account"; st.acct ??= ""; st.jev ??= "";
+  const all = postedEntries().filter(e => inRange(e.date));
+  const codes = [...new Set(all.map(e => e.code))].sort();
+  const q = st.jev.trim().toLowerCase();
+  const rows = all.filter(e => (!st.acct || e.code === st.acct) && (!q || e.jev.toLowerCase().includes(q)));
+  const key = e => st.by === "jev" ? e.jev : e.code;
+  rows.sort((x, y) => key(x).localeCompare(key(y)) || x.date.localeCompare(y.date) || x.jev.localeCompare(y.jev) || x.code.localeCompare(y.code));
+  // running total within each account (or JEV), with a subtotal at its end
+  const lines = []; let run = 0, grand = 0;
+  rows.forEach((e, i) => {
+    if (i === 0 || key(rows[i - 1]) !== key(e)) run = 0;
+    run = round2(run + e.amount); grand = round2(grand + e.amount);
+    lines.push({ ...e, run });
+    if (i === rows.length - 1 || key(rows[i + 1]) !== key(e)) lines.push({ sub: true, label: st.by === "jev" ? `Total JEV ${e.jev || "—"}` : `Total ${e.code} ${accountName(e.code)}`, run });
+  });
+  out.innerHTML = `<div class="table-tools" data-nodirty style="margin-top:0">
+      <div><label for="pby">Group by</label><select id="pby"><option value="account" ${st.by === "account" ? "selected" : ""}>Account</option><option value="jev" ${st.by === "jev" ? "selected" : ""}>JEV No.</option></select></div>
+      <div><label for="pac">Account</label><select id="pac"><option value="">All accounts</option>${codes.map(c => `<option value="${esc(c)}" ${c === st.acct ? "selected" : ""}>${esc(c)} ${esc(accountName(c))}</option>`).join("")}</select></div>
+      <div><label for="pjv">JEV No.</label><input id="pjv" type="search" aria-label="JEV No." value="${esc(st.jev)}"></div></div>
+    <p class="small muted">Lines posted by Accounting in the period (by posting date): supplies when the AIR receipt is posted, PAR / ICS when posted — the Posted column of Summary by Account. The running total starts again for each ${st.by === "jev" ? "JEV" : "account"}.</p>
+    <div class="table-wrap"><table><thead><tr><th>Date posted</th><th>Reference (JEV No.)</th><th>Particulars</th><th>Account code</th><th>Account title</th><th class="right">Posted amount</th><th class="right">Running total</th></tr></thead>
+    <tbody>${lines.map(l => l.sub ? `<tr class="subtotal"><td colspan="5" class="right"><b>${esc(l.label)}</b></td><td></td><td class="right"><b>${num(l.run)}</b></td></tr>`
+      : `<tr><td>${fmtDate(l.date)}</td><td><b>${esc(l.jev || "—")}</b></td><td>${esc(l.remarks || "")}<div class="xs muted"><a href="${l.href}">${esc(l.src)}</a></div></td><td>${esc(l.code)}</td><td>${esc(accountName(l.code))}</td><td class="right">${num(l.amount)}</td><td class="right">${num(l.run)}</td></tr>`).join("")
+      || `<tr><td colspan="7" class="empty">Nothing posted in this period.</td></tr>`}</tbody>
+    <tfoot><tr><td colspan="5" class="right">Total</td><td class="right">${money(grand)}</td><td></td></tr></tfoot></table></div>`;
+  $("#pby", out).onchange = e => { st.by = e.target.value; draw(main); };
+  $("#pac", out).onchange = e => { st.acct = e.target.value; draw(main); };
+  $("#pjv", out).onchange = e => { st.jev = e.target.value; draw(main); };
+  const headers = ["Date posted", "Reference (JEV No.)", "Particulars", "Account code", "Account title", "Posted amount", "Running total"];
+  const data = lines.map(l => l.sub ? ["", "", l.label, "", "", "", l.run] : [l.date, l.jev, l.remarks || l.src, l.code, accountName(l.code), l.amount, l.run]);
+  $("#csv", main).onclick = () => downloadCSV(`Posted-by-JEV-${S.fund}-${st.from}-${st.to}`, headers, data);
+  $("#pr", main).onclick = () => printForm(tableReportHtml("POSTED BY JEV", `${fundName(S.fund)} · ${fmtDate(st.from)} to ${fmtDate(st.to)}${st.acct ? ` · ${st.acct} ${accountName(st.acct)}` : ""}`, headers,
+    data.map(r => [r[0] ? fmtDate(r[0]) : "", r[1], r[2], r[3], r[4], r[5] === "" ? "" : num(r[5]), num(r[6])]), ["", "", "TOTAL", "", "", num(grand), ""]), "landscape");
 }
 
 function disposed(out) {

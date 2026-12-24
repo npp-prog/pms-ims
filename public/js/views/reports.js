@@ -6,7 +6,7 @@ import { numberingFor } from "../core/logic.js";
 import { accumAsOf, impairmentAsOf, periodOf, periodEnd } from "../core/assets.js";
 import { printCards } from "./assetforms.js";
 import { fundName, accountName, CATEGORIES } from "../core/catalog.js";
-import { rsmi, rsmiEntry, rsmiMonths, postingSummary, AIR_STATUS, POSTING_STATE, round2 } from "../core/logic.js";
+import { rsmi, rsmiDate, rsmiEntry, rsmiMonths, postingSummary, AIR_STATUS, POSTING_STATE, round2 } from "../core/logic.js";
 import { printForm, rsmiHtml, tableReportHtml } from "../print.js";
 
 const st = { tab: "rsmi", from: manilaToday().slice(0, 8) + "01", to: manilaToday(), month: "" };
@@ -229,7 +229,7 @@ const entryHtml = (je, note) => `<h4 style="margin:1rem 0 .4rem">Recapitulation 
   </tbody><tfoot><tr><td colspan="2" class="right">Total</td><td class="right">${money(je.total)}</td><td class="right">${money(je.total)}</td></tr></tfoot></table></div>
   <p class="xs muted" style="margin-top:.4rem">${note}</p>`;
 const linesHtml = (r, tick) => `<div class="table-wrap"><table><thead><tr>${tick ? "<th></th>" : ""}<th>RIS No.</th><th>RIS date</th><th>Office</th><th>Stock No.</th><th>Item</th><th class="right">Qty</th><th class="right">Unit cost</th><th class="right">Amount</th></tr></thead>
-  <tbody>${r.lines.map((l, i) => `<tr>${tick ? `<td>${i === 0 || r.lines[i - 1].risId !== l.risId ? `<input type="checkbox" data-nodirty data-ris="${esc(l.risId)}" ${tick.has(l.risId) ? "checked" : ""}>` : ""}</td>` : ""}<td>${esc(l.risNo)}</td><td>${fmtDate(l.date)}</td><td>${esc(l.office)}</td><td>${esc(l.stockNo)}</td><td>${esc(l.description)}</td><td class="right">${qty(l.qty)} ${esc(l.unit)}</td><td class="right">${num(l.unitCost)}</td><td class="right">${num(l.amount)}</td></tr>`).join("")
+  <tbody>${r.lines.map((l, i) => `<tr>${tick ? `<td>${i === 0 || r.lines[i - 1].risId !== l.risId ? `<input type="checkbox" data-nodirty data-ris="${esc(l.risId)}" ${tick.has(l.risId) ? "checked" : ""}>` : ""}</td>` : ""}<td>${esc(l.risNo)}</td><td>${fmtDate(l.date)}${tick && l.rsmiDate && l.rsmiDate !== l.date ? `<div class="xs muted">AIR posted ${fmtDate(l.rsmiDate)}</div>` : ""}</td><td>${esc(l.office)}</td><td>${esc(l.stockNo)}</td><td>${esc(l.description)}</td><td class="right">${qty(l.qty)} ${esc(l.unit)}</td><td class="right">${num(l.unitCost)}</td><td class="right">${num(l.amount)}</td></tr>`).join("")
     || `<tr><td colspan="${tick ? 9 : 8}" class="empty">No RIS waiting to be posted in this period.</td></tr>`}</tbody>
   <tfoot><tr><td colspan="${tick ? 8 : 7}" class="right">Total</td><td class="right">${money(r.total)}</td></tr></tfoot></table></div>`;
 const csvOf = (name, r) => downloadCSV(name, ["RIS No.", "RIS Date", "Office", "Stock No.", "Item", "Unit", "Qty", "Unit Cost", "Amount", "Account"],
@@ -252,12 +252,13 @@ function rsmiTab(main, out) {
 
 function newRsmi(main, pane) {
   const range = st.rmode === "range", gso = can("issue");
-  const months = rsmiMonths(S.d.docs.filter(d => !d.rsmiId), S.fund, { unposted: true });
+  const airs = new Map(S.d.airs.map(a => [a.id, a])); // an RIS counts from its AIR's posting date when that is later
+  const months = rsmiMonths(S.d.docs.filter(d => !d.rsmiId), S.fund, { unposted: true, airs });
   const month = st.month || months[0]?.period || manilaToday().slice(0, 7);
   if (!st.rfrom) { st.rfrom = `${month}-01`; st.rto = periodEnd(month); }
   const from = range ? st.rfrom : `${month}-01`, to = range ? st.rto : periodEnd(month);
   const pool = S.d.docs.filter(d => !d.rsmiId);
-  const all = withIds(pool, rsmi(pool, S.fund, from, to, { unposted: true }));
+  const all = withIds(pool, rsmi(pool, S.fund, from, to, { unposted: true, airs }));
   const ids = [...new Set(all.lines.map(l => l.risId))];
   if (!st.tick || st.tickKey !== `${from}|${to}`) { st.tick = new Set(ids); st.tickKey = `${from}|${to}`; }
   const tick = new Set(ids.filter(id => st.tick.has(id)));
@@ -265,11 +266,13 @@ function newRsmi(main, pane) {
   picked.total = round2(picked.lines.reduce((t, l) => t + l.amount, 0));
   const je = rsmiEntry(picked.lines), manual = numberingFor(S.settings, "rsmi").mode === "manual";
   pane.innerHTML = `<div class="tabs" data-nodirty><button type="button" data-rmode="month" class="${range ? "" : "active"}">By month</button><button type="button" data-rmode="range" class="${range ? "active" : ""}">By date coverage</button></div>
-    <div class="table-tools" data-nodirty>${range ? `<div><label>From (RIS date)</label><input type="date" id="rf" value="${esc(from)}"></div><div><label>To</label><input type="date" id="rt" value="${esc(to)}"></div>`
-      : `<div><label>Month (RIS date)</label><input type="month" id="rm" value="${esc(month)}"></div><div class="small muted" style="align-self:center">${months.map(m => `${esc(monthName(m.period))}: ${m.ris} RIS`).join(" · ") || "No RIS waiting."}</div>`}</div>
+    <div class="table-tools" data-nodirty>${range ? `<div><label>From</label><input type="date" id="rf" value="${esc(from)}"></div><div><label>To</label><input type="date" id="rt" value="${esc(to)}"></div>`
+      : `<div><label>Month</label><input type="month" id="rm" value="${esc(month)}"></div><div class="small muted" style="align-self:center">${months.map(m => `${esc(monthName(m.period))}: ${m.ris} RIS`).join(" · ") || "No RIS waiting."}</div>`}</div>
     <h3 style="margin:0 0 .2rem">New RSMI — ${range ? `${fmtDate(from)} to ${fmtDate(to)}` : esc(monthName(month))}</h3>
-    <p class="xs muted" style="margin:0 0 .6rem">${gso ? "Tick the RIS to include, then save the RSMI for Accounting to post." : "RIS not yet on an RSMI. The GSO prepares the RSMI."}</p>
+    <p class="xs muted" style="margin:0 0 .6rem">${gso ? "Tick the RIS to include, then save the RSMI for Accounting to post." : "RIS not yet on an RSMI. The GSO prepares the RSMI."} An RIS falls in the month of its RIS date, or of its AIR's posting date when the AIR was posted later: supplies are not expensed before they are recorded as an asset.</p>
     ${linesHtml(all, gso ? tick : null)}
+    ${all.waiting.length ? `<div class="notice warn" style="margin-top:.8rem"><b>${all.waiting.length} RIS waiting for their AIR to be posted</b> — they go on the RSMI of the month Accounting posts the AIR receipt:
+      <div class="small" style="margin-top:.3rem">${all.waiting.map(d => `RIS ${esc(d.number)} (${fmtDate(d.date)}) · <a href="#/airs/${esc(d.airId)}">AIR ${esc(d.airNo || "")}</a>`).join("<br>")}</div></div>` : ""}
     ${picked.lines.length ? entryHtml(je, "Proposed entry for the ticked RIS.") : ""}
     ${gso && ids.length ? `<div class="btn-row end" style="margin-top:1rem" data-nodirty>${manual ? `<input id="rsno" placeholder="RSMI No." style="width:auto">` : ""}<button class="btn primary" id="mkrsmi" ${tick.size ? "" : "disabled"}>Save RSMI with ${tick.size} RIS</button></div>` : ""}`;
   $$("[data-rmode]", pane).forEach(b => b.onclick = () => { st.rmode = b.dataset.rmode; draw(main); });

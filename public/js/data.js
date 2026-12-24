@@ -943,6 +943,8 @@ export function createRsmi(fund, risIds, period) {
         if (!d || d.docType !== "ris" || d.fund !== fund || d.status === "cancelled") throw fail("An RIS chosen is no longer available.");
         if (d.posting?.posted) throw fail(`RIS ${d.number} is already posted.`);
         if (d.rsmiId) throw fail(`RIS ${d.number} is already on RSMI ${d.rsmiNo}.`);
+        const air = d.airId && S.d.airs.find(a => a.id === d.airId);
+        if (air && !air.posting?.posted) throw fail(`RIS ${d.number} waits for its AIR (${air.airNo}) to be posted: supplies are not expensed before they are recorded as an asset.`);
         ris.push({ id, ...d });
       }
       const date = period.to || new Date().toISOString().slice(0, 10);
@@ -981,6 +983,8 @@ export function postRsmi(id, posting) {
       if (!String(posting.ref || "").trim()) throw fail("Enter the JEV / reference number.");
       const unpostedAir = r.risIds.map(x => S.d.docs.find(d => d.id === x)).find(d => d && !S.d.airs.find(a => a.id === d.airId)?.posting?.posted);
       if (unpostedAir) throw fail(`RIS ${unpostedAir.number} can be posted only once its AIR (${unpostedAir.airNo}) is posted.`);
+      const early = r.risIds.map(x => S.d.docs.find(d => d.id === x)).map(d => ({ d, a: S.d.airs.find(a => a.id === d.airId) })).find(({ a }) => a?.posting?.date && posting.date < a.posting.date);
+      if (early) throw fail(`The posting date is before AIR ${early.a.airNo} was posted (${early.a.posting.date}) for RIS ${early.d.number}: the RSMI cannot be posted before its supplies are recorded as an asset.`);
     }
     const data = posting ? { posted: true, date: posting.date, ref: String(posting.ref).trim(), remarks: String(posting.remarks || "").trim(), by: me(), at: new Date().toISOString() }
       : { posted: false, unpostedBy: me(), unpostedAt: new Date().toISOString() };

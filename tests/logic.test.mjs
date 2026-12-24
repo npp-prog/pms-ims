@@ -232,3 +232,18 @@ test("Delivery Report: services are proposed as non-inventoriable; the GSO may c
   assert.deepEqual(validateInspection({ ...insp, lines: [{ category: "noninv", component: "labor" }, { category: "ppe", accountCode: "10705030" }] }), []);
   assert.match(validateInspection({ ...insp, lines: [{ category: "cons", accountCode: "" }] })[0], /account/);
 });
+
+test("RSMI: an RIS counts from its AIR's posting date when later, and waits while the AIR is unposted", async () => {
+  const { rsmi, rsmiMonths, rsmiDate } = await import("../public/js/core/logic.js");
+  const airs = new Map([["A", { id: "A", posting: { posted: true, date: "2026-11-20" } }], ["B", { id: "B", posting: { posted: false } }], ["C", { id: "C", posting: { posted: true, date: "2026-01-10" } }]]);
+  const ris = (id, airId, date) => ({ id, fund: "GF", docType: "ris", status: "issued", number: id, airId, date, lines: [{ stockNo: "S", qty: 1, unitCost: 10, amount: 10, accountCode: "10404010" }] });
+  const docs = [ris("R1", "A", "2026-02-02"), ris("R2", "B", "2026-02-03"), ris("R3", "C", "2026-02-04")];
+  assert.equal(rsmiDate(docs[0], airs), "2026-11-20");
+  assert.equal(rsmiDate(docs[1], airs), "");
+  assert.equal(rsmiDate(docs[2], airs), "2026-02-04");
+  const feb = rsmi(docs, "GF", "2026-02-01", "2026-02-28", { unposted: true, airs });
+  assert.deepEqual(feb.lines.map(l => l.risNo), ["R3"]);
+  assert.deepEqual(feb.waiting.map(d => d.id), ["R2"]);
+  assert.deepEqual(rsmi(docs, "GF", "2026-11-01", "2026-11-30", { unposted: true, airs }).lines.map(l => l.risNo), ["R1"]);
+  assert.deepEqual(rsmiMonths(docs, "GF", { unposted: true, airs }).map(m => [m.period, m.ris]), [["2026-11", 1], ["2026-02", 1]]);
+});

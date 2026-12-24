@@ -270,15 +270,28 @@ export function stockCards(airs, docs, fund, asOf = "", { postedOnly = true } = 
  * Report of Supplies and Materials Issued. Default: RIS dated from–to. With { byJev: true } the RIS are taken by the
  * date of the JEV they were posted under (only posted RIS), so each month's RSMI holds what Accounting posted that month.
  */
-export function rsmi(docs, fund, from, to, { byJev = false, unposted = false } = {}) {
-  const lines = [];
+/**
+ * The date an RIS counts from on an RSMI: its RIS date, or the posting date of its AIR receipt when that is later — the
+ * supplies are not expensed before they are recorded as an asset (issued in February, AIR posted in November → the
+ * November RSMI). "" while its AIR receipt is not posted yet (it waits). airs: Map of AIR id → AIR; without it, the RIS date.
+ */
+export function rsmiDate(d, airs) {
+  const air = airs && d.airId ? airs.get(d.airId) : null;
+  if (!air) return d.date || "";
+  if (!air.posting?.posted) return "";
+  const p = String(air.posting.date || "");
+  return p > (d.date || "") ? p : d.date || "";
+}
+export function rsmi(docs, fund, from, to, { byJev = false, unposted = false, airs = null } = {}) {
+  const lines = [], waiting = [];
   for (const d of docs || []) {
     if (d.fund !== fund || d.docType !== "ris" || d.status === "cancelled") continue;
     if (byJev && !d.posting?.posted) continue;
-    if (unposted && d.posting?.posted) continue; // the RSMI Accounting has yet to post: RIS not posted, by RIS date
-    const when = byJev ? String(d.posting.date || "") : d.date;
+    if (unposted && d.posting?.posted) continue; // the RSMI Accounting has yet to post: RIS not posted, by RIS date (or its AIR posting date)
+    const when = byJev ? String(d.posting.date || "") : unposted ? rsmiDate(d, airs) : d.date;
+    if (!when) { waiting.push(d); continue; }
     if ((from && when < from) || (to && when > to)) continue;
-    for (const l of d.lines || []) lines.push({ risNo: d.number, date: d.date, jevNo: d.posting?.ref || "", jevDate: d.posting?.date || "", office: d.recipient?.office || "", stockNo: l.stockNo, description: l.description, unit: l.unit, qty: Number(l.qty) || 0, unitCost: Number(l.unitCost) || 0, amount: lineAmount(l), accountCode: l.accountCode });
+    for (const l of d.lines || []) lines.push({ risNo: d.number, date: d.date, rsmiDate: when, jevNo: d.posting?.ref || "", jevDate: d.posting?.date || "", office: d.recipient?.office || "", stockNo: l.stockNo, description: l.description, unit: l.unit, qty: Number(l.qty) || 0, unitCost: Number(l.unitCost) || 0, amount: lineAmount(l), accountCode: l.accountCode });
   }
   lines.sort((a, b) => (byJev ? a.jevDate.localeCompare(b.jevDate) : 0) || a.date.localeCompare(b.date) || a.risNo.localeCompare(b.risNo));
   const recap = new Map();
@@ -287,7 +300,7 @@ export function rsmi(docs, fund, from, to, { byJev = false, unposted = false } =
     const r = recap.get(k) || { stockNo: l.stockNo, unitCost: l.unitCost, qty: 0, amount: 0, accountCode: l.accountCode };
     r.qty = round2(r.qty + l.qty); r.amount = round2(r.amount + l.amount); recap.set(k, r);
   }
-  return { lines, recap: [...recap.values()].sort((a, b) => a.stockNo.localeCompare(b.stockNo)), total: round2(lines.reduce((t, l) => t + l.amount, 0)),
+  return { lines, waiting, recap: [...recap.values()].sort((a, b) => a.stockNo.localeCompare(b.stockNo)), total: round2(lines.reduce((t, l) => t + l.amount, 0)),
     jevs: [...new Set(lines.map(l => l.jevNo).filter(Boolean))] };
 }
 /* ---------------- stock numbers ---------------- */
@@ -353,11 +366,11 @@ export function rsmiEntry(lines) {
   return { debits: [...dr.values()].sort(by), credits: [...cr.values()].sort(by), total: round2([...cr.values()].reduce((t, c) => t + c.amount, 0)) };
 }
 /** The monthly RSMIs of a fund: one per month in which RIS were posted (by JEV date), newest first. */
-export function rsmiMonths(docs, fund, { unposted = false } = {}) {
+export function rsmiMonths(docs, fund, { unposted = false, airs = null } = {}) {
   const months = new Map();
   for (const d of docs || []) {
     if (d.fund !== fund || d.docType !== "ris" || d.status === "cancelled" || !d.posting?.posted === !unposted) continue;
-    const p = String(unposted ? d.date : d.posting.date || "").slice(0, 7);
+    const p = String(unposted ? rsmiDate(d, airs) : d.posting.date || "").slice(0, 7);
     if (!/^\d{4}-\d{2}$/.test(p)) continue;
     const m = months.get(p) || { period: p, ris: 0, total: 0, jevs: new Set() };
     m.ris++; m.total = round2(m.total + (d.lines || []).reduce((t, l) => t + lineAmount(l), 0)); if (d.posting?.ref) m.jevs.add(d.posting.ref);

@@ -134,11 +134,23 @@ function accountability(out) {
  *  (or per JEV). */
 function postedEntries() {
   const out = [];
-  const add = (p, code, amount, src, href) => out.push({ date: p.date || "", jev: String(p.ref || "").trim(), remarks: String(p.remarks || "").trim(), code: code || "", amount: round2(Number(amount) || 0), src, href });
+  // one row per JEV and account: the lines of the same JEV and account are summed, their documents listed
+  const rows = new Map();
+  const add = (p, code, amount, doc, href) => {
+    const e = { date: p.date || "", jev: String(p.ref || "").trim(), remarks: String(p.remarks || "").trim(), code: code || "" };
+    const k = `${e.jev}|${e.code}|${e.date}`, row = rows.get(k) || rows.set(k, { ...e, amount: 0, n: 0, docs: new Map() }).get(k);
+    row.amount = round2(row.amount + (Number(amount) || 0)); row.n++;
+    if (!row.remarks && e.remarks) row.remarks = e.remarks;
+    const d = row.docs.get(doc) || row.docs.set(doc, { href, n: 0 }).get(doc); d.n++;
+  };
   for (const a of fundAirs()) if (["approved", "issued"].includes(a.status) && a.posting?.posted)
-    for (const l of a.lines || []) if (l.category === "cons") add(a.posting, l.accountCode, l.amount, `AIR ${a.airNo} · ${l.description}`, `#/airs/${a.id}`);
+    for (const l of a.lines || []) if (l.category === "cons") add(a.posting, l.accountCode, l.amount, `AIR ${a.airNo}`, `#/airs/${a.id}`);
   for (const d of fundDocs()) if (d.status !== "cancelled" && d.docType !== "ris" && d.posting?.posted)
-    for (const l of d.lines || []) add(d.posting, l.accountCode, l.amount, `${d.docType.toUpperCase()} ${d.number} · ${l.description}`, `#/issuances/${d.id}`);
+    for (const l of d.lines || []) add(d.posting, l.accountCode, l.amount, `${d.docType.toUpperCase()} ${d.number}`, `#/issuances/${d.id}`);
+  for (const row of rows.values()) {
+    const docs = [...row.docs.entries()].map(([label, d]) => ({ label: `${label}${d.n > 1 ? ` (${d.n} items)` : ""}`, href: d.href }));
+    out.push({ ...row, docs, src: docs.map(d => d.label).join("; ") });
+  }
   return out;
 }
 function postedLedger(main, out) {
@@ -161,10 +173,10 @@ function postedLedger(main, out) {
       <div><label for="pby">Group by</label><select id="pby"><option value="account" ${st.by === "account" ? "selected" : ""}>Account</option><option value="jev" ${st.by === "jev" ? "selected" : ""}>JEV No.</option></select></div>
       <div><label for="pac">Account</label><select id="pac"><option value="">All accounts</option>${codes.map(c => `<option value="${esc(c)}" ${c === st.acct ? "selected" : ""}>${esc(c)} ${esc(accountName(c))}</option>`).join("")}</select></div>
       <div><label for="pjv">JEV No.</label><input id="pjv" type="search" aria-label="JEV No." value="${esc(st.jev)}"></div></div>
-    <p class="small muted">Lines posted by Accounting in the period (by posting date): supplies when the AIR receipt is posted, PAR / ICS when posted — the Posted column of Summary by Account. The running total starts again for each ${st.by === "jev" ? "JEV" : "account"}.</p>
+    <p class="small muted">What Accounting posted in the period (by posting date), one row per JEV and account — the lines of the same JEV and account summed: supplies when the AIR receipt is posted, PAR / ICS when posted — the Posted column of Summary by Account. The running total starts again for each ${st.by === "jev" ? "JEV" : "account"}.</p>
     <div class="table-wrap"><table><thead><tr><th>Date posted</th><th>Reference (JEV No.)</th><th>Particulars</th><th>Account code</th><th>Account title</th><th class="right">Posted amount</th><th class="right">Running total</th></tr></thead>
     <tbody>${lines.map(l => l.sub ? `<tr class="subtotal"><td colspan="5" class="right"><b>${esc(l.label)}</b></td><td></td><td class="right"><b>${num(l.run)}</b></td></tr>`
-      : `<tr><td>${fmtDate(l.date)}</td><td><b>${esc(l.jev || "—")}</b></td><td>${esc(l.remarks || "")}<div class="xs muted"><a href="${l.href}">${esc(l.src)}</a></div></td><td>${esc(l.code)}</td><td>${esc(accountName(l.code))}</td><td class="right">${num(l.amount)}</td><td class="right">${num(l.run)}</td></tr>`).join("")
+      : `<tr><td>${fmtDate(l.date)}</td><td><b>${esc(l.jev || "—")}</b></td><td>${esc(l.remarks || "")}<div class="xs muted">${l.docs.map(d => `<a href="${d.href}">${esc(d.label)}</a>`).join("; ")}</div></td><td>${esc(l.code)}</td><td>${esc(accountName(l.code))}</td><td class="right">${num(l.amount)}</td><td class="right">${num(l.run)}</td></tr>`).join("")
       || `<tr><td colspan="7" class="empty">Nothing posted in this period.</td></tr>`}</tbody>
     <tfoot><tr><td colspan="5" class="right">Total</td><td class="right">${money(grand)}</td><td></td></tr></tfoot></table></div>`;
   $("#pby", out).onchange = e => { st.by = e.target.value; draw(main); };

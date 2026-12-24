@@ -291,7 +291,7 @@ export function rsmi(docs, fund, from, to, { byJev = false, unposted = false, ai
     const when = byJev ? String(d.posting.date || "") : unposted ? rsmiDate(d, airs) : d.date;
     if (!when) { waiting.push(d); continue; }
     if ((from && when < from) || (to && when > to)) continue;
-    for (const l of d.lines || []) lines.push({ risNo: d.number, date: d.date, rsmiDate: when, jevNo: d.posting?.ref || "", jevDate: d.posting?.date || "", office: d.recipient?.office || "", stockNo: l.stockNo, description: l.description, unit: l.unit, qty: Number(l.qty) || 0, unitCost: Number(l.unitCost) || 0, amount: lineAmount(l), accountCode: l.accountCode });
+    for (const [lineNo, l] of (d.lines || []).entries()) lines.push({ risId: d.id, lineNo, risNo: d.number, date: d.date, rsmiDate: when, jevNo: d.posting?.ref || "", jevDate: d.posting?.date || "", office: d.recipient?.office || "", stockNo: l.stockNo, description: l.description, unit: l.unit, qty: Number(l.qty) || 0, unitCost: Number(l.unitCost) || 0, amount: lineAmount(l), accountCode: l.accountCode });
   }
   lines.sort((a, b) => (byJev ? a.jevDate.localeCompare(b.jevDate) : 0) || a.date.localeCompare(b.date) || a.risNo.localeCompare(b.risNo));
   const recap = new Map();
@@ -353,11 +353,17 @@ export function suggestPropertyNos(lines, year, used) {
  * account (debit) and taken out of inventory (credit), one line per account. An inventory account without a set expense
  * account shows its debit as "to be set".
  */
-export function rsmiEntry(lines) {
+/** The expense account debited for an RSMI line: the one chosen for it on the RSMI (expense: { "risId:lineNo": code }),
+ *  else its inventory account's expense account. */
+export const rsmiExpense = (l, expense) => (expense && expense[`${l.risId}:${l.lineNo}`]) || INV_ACCOUNTS.find(a => a[1] === String(l.accountCode))?.[3] || "";
+/** Expense accounts offered for an RSMI debit: the supplies expense accounts and those set on the inventory accounts. */
+export const supplyExpenseCodes = () => [...new Set([...Object.keys(SUPPLY_EXPENSE_NAMES), ...INV_ACCOUNTS.map(a => a[3]).filter(Boolean)])].sort();
+export const expenseName = c => SUPPLY_EXPENSE_NAMES[c] || accountName(c) || "";
+export function rsmiEntry(lines, expense = null) {
   const dr = new Map(), cr = new Map();
   for (const l of lines || []) {
-    const inv = INV_ACCOUNTS.find(a => a[1] === String(l.accountCode)), exp = inv?.[3] || "";
-    const d = dr.get(exp) || { code: exp, name: exp ? SUPPLY_EXPENSE_NAMES[exp] || accountName(exp) || "" : "Expense account to be set", amount: 0 };
+    const exp = rsmiExpense(l, expense);
+    const d = dr.get(exp) || { code: exp, name: exp ? expenseName(exp) : "Expense account to be set", amount: 0 };
     d.amount = round2(d.amount + l.amount); dr.set(exp, d);
     const c = cr.get(l.accountCode) || { code: String(l.accountCode || ""), name: accountName(l.accountCode), amount: 0 };
     c.amount = round2(c.amount + l.amount); cr.set(l.accountCode, c);

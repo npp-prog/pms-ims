@@ -932,7 +932,7 @@ export function moveCarLinesToAir(carId, picks, airNo = "", airDate = "") {
 }
 
 /* ---------------- RSMI: the GSO puts unposted RIS on an RSMI; Accounting posts the RSMI with its RIS ---------------- */
-export function createRsmi(fund, risIds, period) {
+export function createRsmi(fund, risIds, period, expense = {}) {
   return wrap(async () => {
     if (!risIds.length) throw fail("Tick the RIS to include in the RSMI.");
     let out = null;
@@ -952,7 +952,7 @@ export function createRsmi(fund, risIds, period) {
       const ref = doc(collection(db, "rsmis"));
       useNumber(tx, c, ref, "rsmi");
       const total = round2(ris.reduce((t, d) => t + (d.lines || []).reduce((x, l) => x + lineAmount(l), 0), 0));
-      tx.set(ref, { fund, number: c.number, month: period.month || "", from: period.from || "", to: period.to || "", date, risIds, total, status: "submitted",
+      tx.set(ref, { fund, number: c.number, month: period.month || "", from: period.from || "", to: period.to || "", date, risIds, total, status: "submitted", expense: expense || {},
         posting: { posted: false }, createdBy: me(), createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
       for (const d of ris) tx.update(doc(db, "issuances", d.id), { rsmiId: ref.id, rsmiNo: c.number, updatedAt: serverTimestamp() });
       out = { id: ref.id, number: c.number };
@@ -974,6 +974,15 @@ export function cancelRsmi(id, reason = "") {
   });
 }
 /** Accounting posts (or, with null, unposts) an RSMI: every RIS on it is posted under the same JEV. */
+/** The expense accounts debited on an RSMI, line by line ({ "risId:lineNo": code }), while it waits to be posted. */
+export function saveRsmiExpense(id, expense) {
+  return wrap(async () => {
+    const r = S.d.rsmis.find(x => x.id === id);
+    if (r?.status !== "submitted") throw fail("Only an RSMI not yet posted can be changed.");
+    await updateDoc(doc(db, "rsmis", id), { expense, updatedAt: serverTimestamp() });
+    audit("rsmi_expense", "rsmi", id, {});
+  });
+}
 export function postRsmi(id, posting) {
   return wrap(async () => {
     const r = S.d.rsmis.find(x => x.id === id);

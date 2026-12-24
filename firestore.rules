@@ -555,7 +555,10 @@ service cloud.firestore {
           && onlyChanged(['status', 'cancel', 'updatedAt']))
         || (poster() && ((resource.data.status == 'submitted' && request.resource.data.status == 'posted')
             || (resource.data.status == 'posted' && request.resource.data.status == 'submitted'))
-          && onlyChanged(['posting', 'status', 'updatedAt']));
+          && onlyChanged(['posting', 'status', 'updatedAt']))
+        // the expense accounts debited, line by line, while it waits to be posted
+        || ((issuer() || poster()) && resource.data.status == 'submitted' && request.resource.data.status == 'submitted'
+          && onlyChanged(['expense', 'updatedAt']) && request.resource.data.expense is map);
       allow delete: if false;
     }
 

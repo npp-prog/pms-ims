@@ -157,7 +157,8 @@ export const SUPPLY_EXPENSE_NAMES = {
   "50203070": "Drugs and Medicines Expenses", "50203080": "Medical, Dental and Laboratory Supplies Expenses", "50203090": "Fuel, Oil and Lubricants Expenses",
   "50203100": "Agricultural and Marine Supplies Expenses", "50203110": "Textbooks and Instructional Materials Expenses",
   "50203120": "Military, Police and Traffic Supplies Expenses", "50203130": "Chemical and Filtering Supplies Expenses",
-  "50203990": "Other Supplies and Materials Expenses", "50299080": "Donations"
+  "50203990": "Other Supplies and Materials Expenses", "50299080": "Donations",
+  "30101020": "Prior Period Adjustment" // a debit for supplies issued in an earlier year (RSMI)
 };
 export const ACCOUNTS_BY_CATEGORY = { ppe: PPE_ACCOUNTS, sx: SX_ACCOUNTS, cons: INV_ACCOUNTS };
 const ALL = [...PPE_ACCOUNTS, ...SX_ACCOUNTS, ...INV_ACCOUNTS];

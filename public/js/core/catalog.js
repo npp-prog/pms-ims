@@ -132,6 +132,7 @@ export const INV_ACCOUNTS = [
   ["Inventory Held for Distribution", "10402050", "Agricultural and Marine Supplies for Distribution", "50203100"],
   ["Inventory Held for Distribution", "10402070", "Textbooks and Instructional Materials for Distribution", "50203110"],
   ["Inventory Held for Distribution", "10402080", "Construction Materials for Distribution", ""],
+  ["Inventory Held for Distribution", "10402090", "Property and Equipment for Distribution", ""],
   ["Inventory Held for Distribution", "10402990", "Other Supplies and Materials for Distribution", "50203990"],
   ["Inventory Held for Consumption", "10404010", "Office Supplies Inventory", "50203010"],
   ["Inventory Held for Consumption", "10404020", "Accountable Forms, Plates and Stickers", "50203020"],

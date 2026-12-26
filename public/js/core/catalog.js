@@ -158,6 +158,11 @@ export const SUPPLY_EXPENSE_NAMES = {
   "50203100": "Agricultural and Marine Supplies Expenses", "50203110": "Textbooks and Instructional Materials Expenses",
   "50203120": "Military, Police and Traffic Supplies Expenses", "50203130": "Chemical and Filtering Supplies Expenses",
   "50203990": "Other Supplies and Materials Expenses", "50299080": "Donations",
+  // Repairs and Maintenance (supplies used to repair property)
+  "50213020": "Repairs and Maintenance - Land Improvements", "50213030": "Repairs and Maintenance - Infrastructure Assets",
+  "50213040": "Repairs and Maintenance - Buildings and Other Structures", "50213050": "Repairs and Maintenance - Machinery and Equipment",
+  "50213060": "Repairs and Maintenance - Transportation Equipment", "50213070": "Repairs and Maintenance - Furniture and Fixtures",
+  "50213990": "Repairs and Maintenance - Other Property, Plant and Equipment",
   "30101020": "Prior Period Adjustment" // a debit for supplies issued in an earlier year (RSMI)
 };
 export const ACCOUNTS_BY_CATEGORY = { ppe: PPE_ACCOUNTS, sx: SX_ACCOUNTS, cons: INV_ACCOUNTS };

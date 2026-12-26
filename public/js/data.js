@@ -973,6 +973,32 @@ export function cancelRsmi(id, reason = "") {
     audit("rsmi_cancel", "rsmi", id, { reason });
   });
 }
+/** The GSO changes the RIS on an RSMI not yet posted (adds forgotten ones, takes some off); its number stays. */
+export function updateRsmiRis(id, risIds, expense = {}) {
+  return wrap(async () => {
+    if (!risIds.length) throw fail("Tick at least one RIS, or cancel the RSMI.");
+    await runTransaction(db, async tx => {
+      const rs = await tx.get(doc(db, "rsmis", id)), r = rs.data();
+      if (!r || r.status !== "submitted") throw fail("Only an RSMI not yet posted can be changed.");
+      const keep = new Set(risIds), ris = [];
+      for (const rid of risIds) {
+        const d = (await tx.get(doc(db, "issuances", rid))).data();
+        if (!d || d.docType !== "ris" || d.fund !== r.fund || d.status === "cancelled") throw fail("An RIS chosen is no longer available.");
+        if (d.posting?.posted) throw fail(`RIS ${d.number} is already posted.`);
+        if (d.rsmiId && d.rsmiId !== id) throw fail(`RIS ${d.number} is already on RSMI ${d.rsmiNo}.`);
+        const air = d.airId && S.d.airs.find(a => a.id === d.airId);
+        if (air && !air.posting?.posted) throw fail(`RIS ${d.number} waits for its AIR (${air.airNo}) to be posted.`);
+        ris.push({ id: rid, ...d });
+      }
+      const total = round2(ris.reduce((t, d) => t + (d.lines || []).reduce((x, l) => x + lineAmount(l), 0), 0));
+      const exp = Object.fromEntries(Object.entries(expense || {}).filter(([k]) => keep.has(k.split(":")[0])));
+      tx.update(doc(db, "rsmis", id), { risIds, total, expense: exp, updatedAt: serverTimestamp() });
+      for (const d of ris) if (d.rsmiId !== id) tx.update(doc(db, "issuances", d.id), { rsmiId: id, rsmiNo: r.number, updatedAt: serverTimestamp() });
+      for (const rid of r.risIds) if (!keep.has(rid)) tx.update(doc(db, "issuances", rid), { rsmiId: "", rsmiNo: "", updatedAt: serverTimestamp() });
+    });
+    audit("rsmi_update", "rsmi", id, { ris: risIds.length });
+  });
+}
 /** Accounting posts (or, with null, unposts) an RSMI: every RIS on it is posted under the same JEV. */
 /** The expense accounts debited on an RSMI, line by line ({ "risId:lineNo": code }), while it waits to be posted. */
 export function saveRsmiExpense(id, expense) {

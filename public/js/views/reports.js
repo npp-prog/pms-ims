@@ -1,7 +1,7 @@
 // Reports: RSMI, summary by account (for reconciliation with the Trial Balance), and AIR monitoring.
 import { S, can, fundAirs, fundDocs, docsOfAir, fundAssets } from "../state.js";
 import { $, $$, esc, money, num, qty, fmtDate, manilaToday, downloadCSV, renderTable, busy, confirmBox, toast, onDateSet } from "../ui.js";
-import { createRsmi, cancelRsmi, postRsmi, saveRsmiExpense } from "../data.js";
+import { createRsmi, cancelRsmi, postRsmi, saveRsmiExpense, updateRsmiRis } from "../data.js";
 import { numberingFor } from "../core/logic.js";
 import { accumAsOf, impairmentAsOf, periodOf, periodEnd } from "../core/assets.js";
 import { printCards } from "./assetforms.js";
@@ -300,7 +300,36 @@ function newRsmi(main, pane) {
   $("#csv", main).onclick = () => csvOf(`RSMI-draft-${S.fund}-${range ? `${from}_to_${to}` : month}`, picked);
 }
 
+/** Change the RIS on a saved RSMI not yet posted: its own RIS and those of its period not on an RSMI; the number stays. */
+function redoRsmi(main, pane, x) {
+  const airs = new Map(S.d.airs.map(a => [a.id, a]));
+  const from = x.month ? `${x.month}-01` : x.from, to = x.month ? periodEnd(x.month) : x.to;
+  const own = new Set(x.risIds);
+  const pool = S.d.docs.filter(d => d.rsmiId === x.id || (!d.rsmiId && !own.has(d.id)));
+  const inRange = rsmi(pool.filter(d => !own.has(d.id)), S.fund, from, to, { unposted: true, airs });
+  const mine = rsmi(pool.filter(d => own.has(d.id)), S.fund, "", "");
+  const all = withIds(pool, { ...inRange, lines: [...mine.lines, ...inRange.lines] });
+  const ids = [...new Set(all.lines.map(l => l.risId))], tick = new Set(ids.filter(id => st.rtick.has(id)));
+  const picked = { ...all, lines: all.lines.filter(l => tick.has(l.risId)) };
+  picked.total = round2(picked.lines.reduce((t, l) => t + l.amount, 0));
+  all.total = picked.total;
+  const je = rsmiEntry(picked.lines, st.rexp);
+  pane.innerHTML = `<div class="card-head" style="margin-bottom:.4rem"><h3 style="margin:0">Change RIS — RSMI No. ${esc(x.number)}</h3></div>
+    <p class="xs muted" style="margin:0 0 .6rem">${x.month ? esc(monthName(x.month)) : `${fmtDate(x.from)} to ${fmtDate(x.to)}`}. Its RIS are ticked; the RIS of the same period not yet on an RSMI are listed below them. Tick the ones to include, untick the ones to take off, then save. The RSMI keeps its number.</p>
+    ${linesHtml(all, tick, { expense: st.rexp, edit: st.editExp })}
+    ${inRange.waiting.length ? `<div class="notice warn" style="margin-top:.8rem"><b>${inRange.waiting.length} RIS waiting for their AIR to be posted</b> — not yet allowed on an RSMI.</div>` : ""}
+    ${picked.lines.length ? entryHtml(je, "Proposed entry for the ticked RIS.") + `<button type="button" class="btn sm" id="editexp" data-nodirty>${st.editExp ? "Done editing debits" : "Edit debits (expense accounts)"}</button>` : ""}
+    <div class="btn-row end" style="margin-top:1rem" data-nodirty><button class="btn" id="rredox">Back</button><button class="btn primary" id="rredosave" ${tick.size ? "" : "disabled"}>Save RSMI ${esc(x.number)} with ${tick.size} RIS</button></div>`;
+  wireExpense(main, pane, st.rexp, null);
+  $$("[data-ris]", pane).forEach(c => c.onchange = () => { c.checked ? st.rtick.add(c.dataset.ris) : st.rtick.delete(c.dataset.ris); draw(main); });
+  $("#rredox", pane).onclick = () => { st.redo = ""; draw(main); };
+  $("#rredosave", pane).onclick = e => busy(e.target, async () => { await updateRsmiRis(x.id, [...tick], st.rexp); st.redo = ""; draw(main); }, `RSMI ${x.number} saved.`).catch(() => {});
+  $("#pr", main).onclick = () => printForm(rsmiHtml(picked, S.fund, x.from, x.to, { month: x.month, serial: x.number, entry: je }), "portrait");
+  $("#csv", main).onclick = () => csvOf(`RSMI-${x.number}`, picked);
+}
+
 function savedRsmi(main, pane, x) {
+  if (st.redo === x.id && x.status === "submitted" && can("issue")) return redoRsmi(main, pane, x);
   const docs = x.risIds.map(id => S.d.docs.find(d => d.id === id)).filter(Boolean);
   const r = withIds(docs, rsmi(docs, S.fund, "", "")), expense = { ...(x.expense || {}) }, je = rsmiEntry(r.lines, expense);
   const canExp = x.status === "submitted" && (can("issue") || can("post"));
@@ -311,7 +340,8 @@ function savedRsmi(main, pane, x) {
     ${can("post") && x.status === "submitted" ? `<form class="grid g3" id="rpf" style="margin-top:1rem" data-nodirty><div><label class="req">Posting date</label><input type="date" name="date" value="${manilaToday()}"></div>
       <div><label class="req">JEV / reference no.</label><input name="ref"></div><div style="align-self:end"><button class="btn primary" type="submit">Post RSMI and its ${x.risIds.length} RIS</button></div></form>` : ""}
     <div id="rdms-status"></div>
-    <div class="btn-row end" style="margin-top:1rem">${x.status !== "cancelled" ? `<button class="btn" id="rdms">Send to DMS</button>` : ""}${can("post") && x.status === "posted" ? `<button class="btn" id="rup">Unpost</button>` : ""}${can("issue") && x.status === "submitted" ? `<button class="btn danger" id="rcx">Cancel RSMI</button>` : ""}</div>`;
+    <div class="btn-row end" style="margin-top:1rem">${x.status !== "cancelled" ? `<button class="btn" id="rdms">Send to DMS</button>` : ""}${can("post") && x.status === "posted" ? `<button class="btn" id="rup">Unpost</button>` : ""}${can("issue") && x.status === "submitted" ? `<button class="btn" id="rredo">Change RIS</button><button class="btn danger" id="rcx">Cancel RSMI</button>` : ""}</div>`;
+  $("#rredo", pane) && ($("#rredo", pane).onclick = () => { st.redo = x.id; st.rtick = new Set(x.risIds); st.rexp = { ...(x.expense || {}) }; draw(main); });
   wireExpense(main, pane, expense, canExp ? e => saveRsmiExpense(x.id, e) : null);
   const f = $("#rpf", pane);
   if (f) f.onsubmit = e => { e.preventDefault(); const v = Object.fromEntries(new FormData(f).entries()); busy(e.submitter, () => postRsmi(x.id, v), `RSMI ${x.number} posted with its RIS.`).catch(() => {}); };

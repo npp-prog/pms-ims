@@ -556,6 +556,9 @@ service cloud.firestore {
         || (poster() && ((resource.data.status == 'submitted' && request.resource.data.status == 'posted')
             || (resource.data.status == 'posted' && request.resource.data.status == 'submitted'))
           && onlyChanged(['posting', 'status', 'updatedAt']))
+        // the GSO changes its RIS while it waits to be posted (the number stays)
+        || (issuer() && resource.data.status == 'submitted' && request.resource.data.status == 'submitted'
+          && onlyChanged(['risIds', 'total', 'expense', 'updatedAt']) && request.resource.data.risIds is list && request.resource.data.risIds.size() > 0)
         // the expense accounts debited, line by line, while it waits to be posted
         || ((issuer() || poster()) && resource.data.status == 'submitted' && request.resource.data.status == 'submitted'
           && onlyChanged(['expense', 'updatedAt']) && request.resource.data.expense is map);
